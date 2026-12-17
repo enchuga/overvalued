@@ -49,19 +49,33 @@ def fetch_fi_positions() -> pd.DataFrame:
     df.columns = [str(c).strip() for c in df.columns]
 
     col_map = {}
+    used_targets = set()
     for col in df.columns:
         low = col.lower()
-        if "emittent" in low or "namn" in low or "utgivare" in low or "bolag" in low or "issuer" in low:
-            if "lei" not in low:
-                col_map[col] = "issuer"
+        target = None
+        if (
+            ("emittent" in low or "namn" in low or "utgivare" in low or "bolag" in low or "issuer" in low)
+            and "lei" not in low
+        ):
+            target = "issuer"
         elif "blankning" in low or "position" in low or "andel" in low or "%" in low or "short" in low:
-            col_map[col] = "short_pct"
+            target = "short_pct"
         elif "datum" in low or "date" in low:
-            col_map[col] = "position_date"
+            target = "position_date"
+
+        if target and target not in used_targets:
+            col_map[col] = target
+            used_targets.add(target)
 
     df = df.rename(columns=col_map)
     if "issuer" not in df.columns or "short_pct" not in df.columns:
         df = df.rename(columns={df.columns[0]: "issuer", df.columns[-1]: "short_pct"})
+
+    # Säkerhetsspärr om dubblettkolumnnamn ändå finns
+    if isinstance(df["issuer"], pd.DataFrame):
+        df["issuer"] = df["issuer"].iloc[:, 0]
+    if isinstance(df["short_pct"], pd.DataFrame):
+        df["short_pct"] = df["short_pct"].iloc[:, 0]
 
     df["issuer"] = df["issuer"].astype(str).str.strip()
     df["short_pct"] = (
