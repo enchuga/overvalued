@@ -1,455 +1,383 @@
-import io
 import json
 import os
-import re
-import signal
 import time
-from datetime import date
-from urllib.parse import urljoin
+from datetime import datetime, timezone
+from io import StringIO
+
 import pandas as pd
-from curl_cffi import requests as curl_requests
 import yfinance as yf
+from curl_cffi import requests
 from google import genai
 
-FI_LANDING_PAGE = "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/"
-FI_REGISTER_PAGE = "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/"
-FALLBACK_URLS = [
-    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/GetAktuellPositionAggregerad/",
-    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/GetAktuellPositionAggregerad",
-    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/GetAktuellPositionAggregerad/",
-    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/GetAktuellPositionAggregerad",
-]
-
+FI_URL = "https://www.fi.se/sv/vara-register/blankningsregistret/blankningsregistret-aggreg/"
+TICKERS_FILE = "tickers.json"
 HISTORY_FILE = "history.csv"
 RANKING_FILE = "ranking.csv"
 REPORT_FILE = "report.md"
 
-
-def _timeout_handler(signum, frame):
-    raise TimeoutError("Tidsgräns uppnådd")
-
-
-def normalize_fi_columns(raw_df: pd.DataFrame) -> pd.DataFrame | None:
-    """Hittar kolumnerna för bolagsnamn, blankning % och datum oavsett tabellformat."""
-    if raw_df is None or raw_df.empty:
-        return None
-
-    df = raw_df.copy()
-    headers = [str(c).strip().lower() for c in df.columns]
-    joined_headers = " ".join(headers)
-
-    if not any(k in joined_headers for k in ("emittent", "blankning", "procent", "%", "position")):
-        header_idx = None
-        for i in range(min(20, len(df))):
-            row_vals = [str(x).strip().lower() for x in df.iloc[i].tolist()]
-            joined = " ".join(row_vals)
-            if any(k in joined for k in ("emittent", "utgivare", "issuer", "namn")) and any(
-                k in joined for k in ("%", "procent", "position", "blankning")
-            ):
-                header_idx = i
-                break
-        if header_idx is not None:
-            headers = [str(x).strip().lower() for x in df.iloc[header_idx].tolist()]
-            df = df.iloc[header_idx + 1 :].copy()
-        elif df.shape[1] >= 4:
-            out = df.iloc[6:, [0, 2, 3]].copy()
-            out.columns = ["issuer", "short_pct", "fi_date"]
-            return clean_fi_values(out)
-        else:
-            return None
-
-    issuer_col = next(
-        (idx for idx, h in enumerate(headers) if any(k in h for k in ("emittent", "utgivare", "bolag", "issuer", "namn")) and "lei" not in h),
-        None,
-    )
-    pct_col = next(
-        (idx for idx, h in enumerate(headers) if any(k in h for k in ("%", "procent", "andel", "summa blankning"))),
-        None,
-    )
-    date_col = next(
-        (idx for idx, h in enumerate(headers) if "datum" in h or "date" in h),
-        None,
-    )
-
-    if issuer_col is None or pct_col is None:
-        return None
-
-    if date_col is None:
-        out = df.iloc[:, [issuer_col, pct_col]].copy()
-        out["fi_date"] = date.today().isoformat()
-    else:
-        out = df.iloc[:, [issuer_col, pct_col, date_col]].copy()
-
-    out.columns = ["issuer", "short_pct", "fi_date"]
-    return clean_fi_values(out)
+MODELS_FALLBACK = [
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+    "gemini-2.0-flash",
+]
 
 
-def clean_fi_values(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.copy()
+def load_tickers_map(path: str = TICKERS_FILE) -> dict[str, str]:
+    """Läser mappning mellan bolagsnamn/utgivare och Yahoo Finance-ticker."""
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return {str(k).strip().lower(): str(v).strip() for k, v in data.items()}
+    except Exception as e:
+        print(f"Kunde inte läsa {path}: {e}", flush=True)
+    return {}
+
+
+def fetch_fi_positions() -> pd.DataFrame:
+    """Hämtar aggregerade blankningspositioner från Finansinspektionen via curl_cffi."""
+    resp = requests.get(FI_URL, impersonate="chrome", timeout=30)
+    resp.raise_for_status()
+
+    tables = pd.read_html(StringIO(resp.text))
+    if not tables:
+        raise RuntimeError("Hittade inga tabeller på FI:s blankningsregistersida.")
+
+    df = tables[0].copy()
+    df.columns = [str(c).strip() for c in df.columns]
+
+    # Normalisera vanliga kolumnnamn från FI:s tabell
+    col_map = {}
+    for col in df.columns:
+        low = col.lower()
+        if "namn" in low or "utgivare" in low or "bolag" in low or "issuer" in low:
+            col_map[col] = "issuer"
+        elif "position" in low or "andel" in low or "%" in low or "short" in low:
+            col_map[col] = "short_pct"
+        elif "datum" in low or "date" in low:
+            col_map[col] = "position_date"
+
+    df = df.rename(columns=col_map)
+    if "issuer" not in df.columns or "short_pct" not in df.columns:
+        df = df.rename(columns={df.columns[0]: "issuer", df.columns[1]: "short_pct"})
+
     df["issuer"] = df["issuer"].astype(str).str.strip()
     df["short_pct"] = (
         df["short_pct"]
         .astype(str)
-        .str.replace(",", ".", regex=False)
         .str.replace("%", "", regex=False)
-        .str.replace("\xa0", "", regex=False)
-        .str.strip()
+        .str.replace(",", ".", regex=False)
+        .str.replace(" ", "", regex=False)
     )
     df["short_pct"] = pd.to_numeric(df["short_pct"], errors="coerce")
-    df["run_date"] = date.today().isoformat()
-    df = df.dropna(subset=["short_pct"])
-    return df[df["issuer"] != ""]
+    df = df.dropna(subset=["issuer", "short_pct"])
+    df = df[df["issuer"] != ""]
+    return df
 
 
-def parse_fi_excel(raw_bytes: bytes) -> pd.DataFrame:
-    for engine in ("odf", "openpyxl", None):
+def update_history(fi_df: pd.DataFrame, run_date: str) -> pd.DataFrame:
+    """Uppdaterar history.csv med dagens FI-positioner och returnerar hela historiken."""
+    today_df = fi_df[["issuer", "short_pct"]].copy()
+    today_df["run_date"] = run_date
+    today_df = today_df[["run_date", "issuer", "short_pct"]]
+
+    if os.path.exists(HISTORY_FILE) and os.path.getsize(HISTORY_FILE) > 0:
         try:
-            buf = io.BytesIO(raw_bytes)
-            raw_df = pd.read_excel(buf, engine=engine, header=None) if engine else pd.read_excel(buf, header=None)
-            parsed = normalize_fi_columns(raw_df)
-            if parsed is not None and not parsed.empty:
-                return parsed
-        except Exception:
-            continue
-    raise RuntimeError("Kunde inte tolka kalkylbladet från FI.")
-
-
-def parse_fi_html_tables(html: str) -> pd.DataFrame | None:
-    """Läser tabellen 'Aggregerade positioner' direkt ur HTML-sidan på FI:s nya register."""
-    try:
-        tables = pd.read_html(io.StringIO(html))
-    except Exception:
-        return None
-
-    for tbl in tables:
-        parsed = normalize_fi_columns(tbl)
-        if parsed is not None and len(parsed) >= 5:
-            return parsed
-    return None
-
-
-def get_with_browser_session(url: str, session, retries: int = 3):
-    last_err = None
-    for attempt in range(retries):
-        try:
-            resp = session.get(url, timeout=30, allow_redirects=True)
-            if resp.status_code < 500:
-                return resp
-            last_err = f"HTTP {resp.status_code} från {url}"
-        except Exception as exc:
-            last_err = str(exc)
-        time.sleep(2 * (attempt + 1))
-    raise RuntimeError(f"FI:s server svarade med fel efter {retries} försök: {last_err}")
-
-
-def fetch_fi_data() -> pd.DataFrame:
-    session = curl_requests.Session(impersonate="chrome")
-    session.headers.update({
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "sv-SE,sv;q=0.9,en-US;q=0.8,en;q=0.7",
-    })
-
-    try:
-        session.get(FI_LANDING_PAGE, timeout=20)
-        session.headers.update({"Referer": FI_LANDING_PAGE})
-    except Exception:
-        pass
-
-    html = ""
-    page_err = None
-    try:
-        page = get_with_browser_session(FI_REGISTER_PAGE, session, retries=3)
-        if page.ok:
-            html = page.text
-            direct_df = parse_fi_html_tables(html)
-            if direct_df is not None and not direct_df.empty:
-                print(
-                    f"Läste {len(direct_df)} aggregerade blankningspositioner direkt från FI:s registersida.",
-                    flush=True,
-                )
-                return direct_df
-        else:
-            page_err = f"HTTP {page.status_code}"
-    except Exception as exc:
-        page_err = str(exc)
-
-    candidate_urls = []
-    if html:
-        anchor_pattern = re.compile(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
-        for href, anchor_html in anchor_pattern.findall(html):
-            if href.startswith("#") or href.lower().startswith("javascript:"):
-                continue
-            clean_text = re.sub(r"<[^>]+>", " ", anchor_html).strip().lower()
-            href_lower = href.lower()
-            full_url = urljoin(FI_REGISTER_PAGE, href)
-            if (
-                "aggregerad" in href_lower
-                or "aggregerad" in clean_text
-                or "aktuella positioner" in clean_text
-                or any(ext in href_lower for ext in (".ods", ".xlsx", ".xls", "getaktuell"))
-            ):
-                if full_url not in candidate_urls and full_url.rstrip("/") != FI_REGISTER_PAGE.rstrip("/"):
-                    candidate_urls.append(full_url)
-
-    for u in FALLBACK_URLS:
-        if u not in candidate_urls:
-            candidate_urls.append(u)
-
-    errors = []
-    if page_err:
-        errors.append(f"Registersidan: {page_err}")
-
-    for url in candidate_urls:
-        try:
-            r = session.get(url, timeout=30, allow_redirects=True)
-            ctype = r.headers.get("Content-Type", "").lower()
-            if not r.ok or "/404" in str(r.url) or "text/html" in ctype:
-                errors.append(f"{url} -> HTTP {r.status_code} ({ctype})")
-                continue
-            return parse_fi_excel(r.content)
-        except Exception as exc:
-            errors.append(f"{url} -> {exc}")
-
-    raise RuntimeError(
-        "Kunde inte hämta blankningsdata från FI (varken HTML-tabell eller kalkylblad). "
-        f"Detaljer: {errors[:5]}"
-    )
-
-
-def update_history_and_trends(current_df: pd.DataFrame) -> pd.DataFrame:
-    if os.path.exists(HISTORY_FILE):
-        hist_df = pd.read_csv(HISTORY_FILE)
-        today = date.today().isoformat()
-        hist_df = hist_df[hist_df["run_date"] != today]
-        full_hist = pd.concat([hist_df, current_df[["run_date", "issuer", "short_pct"]]], ignore_index=True)
+            hist_df = pd.read_csv(HISTORY_FILE)
+        except pd.errors.EmptyDataError:
+            hist_df = pd.DataFrame(columns=["run_date", "issuer", "short_pct"])
     else:
-        full_hist = current_df[["run_date", "issuer", "short_pct"]].copy()
+        hist_df = pd.DataFrame(columns=["run_date", "issuer", "short_pct"])
 
-    full_hist.to_csv(HISTORY_FILE, index=False)
+    combined = pd.concat([hist_df, today_df], ignore_index=True)
+    combined = combined.drop_duplicates(subset=["run_date", "issuer"], keep="last")
+    combined = combined.sort_values(["issuer", "run_date"]).reset_index(drop=True)
+    combined.to_csv(HISTORY_FILE, index=False)
+    return combined
 
-    full_hist = full_hist.sort_values(["issuer", "run_date"])
-    trend_rows = []
-    for issuer, grp in full_hist.groupby("issuer"):
-        vals = grp["short_pct"].tolist()
+
+def attach_trend_metrics(fi_df: pd.DataFrame, hist_df: pd.DataFrame) -> pd.DataFrame:
+    """Beräknar delta_1w, delta_4w och weeks_increasing per bolag."""
+    trends = {}
+    for issuer, grp in hist_df.groupby("issuer"):
+        vals = pd.to_numeric(grp["short_pct"], errors="coerce").dropna().tolist()
+        if not vals:
+            continue
         curr = vals[-1]
         delta_1w = round(curr - vals[-2], 2) if len(vals) >= 2 else 0.0
         delta_4w = round(curr - vals[-5], 2) if len(vals) >= 5 else round(curr - vals[0], 2)
 
-        streak_up = 0
+        weeks_inc = 0
         for i in range(len(vals) - 1, 0, -1):
             if vals[i] > vals[i - 1]:
-                streak_up += 1
+                weeks_inc += 1
             else:
                 break
 
-        trend_rows.append({
-            "issuer": issuer,
+        trends[str(issuer).strip().lower()] = {
             "delta_1w": delta_1w,
             "delta_4w": delta_4w,
-            "weeks_increasing": streak_up,
-            "history_recent": vals[-4:],
-        })
-
-    trends_df = pd.DataFrame(trend_rows)
-    return current_df.merge(trends_df, on="issuer", how="left")
-
-
-def analyze_stock(ticker: str) -> dict | None:
-    signal.signal(signal.SIGALRM, _timeout_handler)
-    signal.alarm(15)
-    try:
-        t = yf.Ticker(ticker)
-        info = t.info
-        hist = t.history(period="1y")
-        if hist.empty or len(hist) < 50:
-            return None
-
-        price = hist["Close"].iloc[-1]
-        high_52w = hist["Close"].max()
-        pct_from_high = ((price - high_52w) / high_52w) * 100
-        ma50 = hist["Close"].rolling(50).mean().iloc[-1]
-        ma200 = hist["Close"].rolling(200).mean().iloc[-1] if len(hist) >= 200 else None
-
-        total_debt = info.get("totalDebt")
-        total_cash = info.get("totalCash")
-        ebitda = info.get("ebitda")
-        net_debt_to_ebitda = None
-        if total_debt is not None and total_cash is not None and ebitda and ebitda > 0:
-            net_debt_to_ebitda = round((total_debt - total_cash) / ebitda, 2)
-
-        next_earnings = None
-        try:
-            cal = t.calendar
-            if isinstance(cal, dict) and cal.get("Earnings Date"):
-                first_date = cal["Earnings Date"][0]
-                next_earnings = first_date.isoformat() if hasattr(first_date, "isoformat") else str(first_date)
-        except Exception:
-            pass
-
-        return {
-            "ticker": ticker,
-            "price": round(float(price), 2),
-            "pct_from_52w_high": round(float(pct_from_52w_high), 1),
-            "below_ma50": bool(price < ma50),
-            "below_ma200": bool(ma200 is not None and price < ma200),
-            "market_cap_msek": round((info.get("marketCap") or 0) / 1e6, 0),
-            "ev_ebitda": info.get("enterpriseToEbitda"),
-            "forward_pe": info.get("forwardPE"),
-            "gross_margin": info.get("grossMargins"),
-            "free_cashflow_msek": round((info.get("freeCashflow") or 0) / 1e6, 1),
-            "net_debt_to_ebitda": net_debt_to_ebitda,
-            "next_earnings_date": next_earnings,
+            "weeks_increasing": weeks_inc,
         }
+
+    out = fi_df.copy()
+    out["delta_1w"] = out["issuer"].str.lower().map(lambda k: trends.get(k, {}).get("delta_1w", 0.0))
+    out["delta_4w"] = out["issuer"].str.lower().map(lambda k: trends.get(k, {}).get("delta_4w", 0.0))
+    out["weeks_increasing"] = out["issuer"].str.lower().map(
+        lambda k: trends.get(k, {}).get("weeks_increasing", 0)
+    )
+    return out
+
+
+def guess_ticker(issuer: str, tickers_map: dict[str, str]) -> str | None:
+    """Matchar bolagsnamn mot tickers.json eller gör ett enkelt .ST-antagande."""
+    key = issuer.strip().lower()
+    if key in tickers_map:
+        return tickers_map[key]
+    for k, v in tickers_map.items():
+        if k and (k in key or key in k):
+            return v
+    return None
+
+
+def fetch_yahoo_metrics(ticker: str) -> dict:
+    """Hämtar grundläggande marknads- och teknisk data från Yahoo Finance."""
+    t = yf.Ticker(ticker)
+    info = {}
+    try:
+        info = t.info or {}
     except Exception:
-        return None
-    finally:
-        signal.alarm(0)
+        info = {}
+
+    market_cap_msek = None
+    mc = info.get("marketCap")
+    if isinstance(mc, (int, float)) and mc > 0:
+        # Om valutan inte är SEK antas grovt SEK-omvandling saknas om kurs ej finns
+        currency = str(info.get("currency", "SEK")).upper()
+        if currency == "SEK":
+            market_cap_msek = round(mc / 1e6, 1)
+        else:
+            market_cap_msek = round(mc / 1e6, 1)
+
+    forward_pe = info.get("forwardPE")
+    ev_ebitda = info.get("enterpriseToEbitda")
+    fcf = info.get("freeCashflow")
+    fcf_msek = round(fcf / 1e6, 1) if isinstance(fcf, (int, float)) else None
+
+    total_debt = info.get("totalDebt")
+    cash = info.get("totalCash")
+    ebitda = info.get("ebitda")
+    net_debt_to_ebitda = None
+    if (
+        isinstance(total_debt, (int, float))
+        and isinstance(cash, (int, float))
+        and isinstance(ebitda, (int, float))
+        and ebitda > 0
+    ):
+        net_debt_to_ebitda = round((total_debt - cash) / ebitda, 2)
+
+    pct_from_52w_high = None
+    below_ma50 = False
+    try:
+        hist = t.history(period="1y", timeout=15)
+        if hist is not None and not hist.empty and "Close" in hist.columns:
+            closes = hist["Close"].dropna()
+            if len(closes) >= 5:
+                last_close = float(closes.iloc[-1])
+                high_52w = float(closes.max())
+                if high_52w > 0:
+                    pct_from_52w_high = round(((last_close - high_52w) / high_52w) * 100.0, 1)
+                if len(closes) >= 50:
+                    ma50 = float(closes.tail(50).mean())
+                    below_ma50 = last_close < ma50
+    except Exception:
+        pass
+
+    return {
+        "ticker": ticker,
+        "market_cap_msek": market_cap_msek,
+        "forward_pe": round(float(forward_pe), 1) if isinstance(forward_pe, (int, float)) else None,
+        "ev_ebitda": round(float(ev_ebitda), 1) if isinstance(ev_ebitda, (int, float)) else None,
+        "free_cashflow_msek": fcf_msek,
+        "net_debt_to_ebitda": net_debt_to_ebitda,
+        "pct_from_52w_high": pct_from_52w_high,
+        "below_ma50": below_ma50,
+    }
 
 
-def main():
-    with open("tickers.json", "r", encoding="utf-8") as f:
-        ticker_map = json.load(f)
+def score_and_filter(row: dict) -> tuple[bool, int, str, str]:
+    """Uppskattar blankningsintresse med uppmjukade trösklar för tidig/testfas."""
+    mc = row.get("market_cap_msek")
+    pct_high = row.get("pct_from_52w_high")
 
-    fi_df = fetch_fi_data()
-    fi_df = update_history_and_trends(fi_df)
+    # Uppmjukade grundkrav: >= 500 MSEK om känt, >= -45% från 52v-högsta om känt
+    if isinstance(mc, (int, float)) and mc < 500:
+        return False, 0, "⚪ Under börsvärdesgräns", ""
+    if isinstance(pct_high, (int, float)) and pct_high < -45.0:
+        return False, 0, "⚪ För långt från 52v-högsta", ""
 
-    fi_df = fi_df[fi_df["issuer"].isin(ticker_map.keys())].copy()
-    fi_df["ticker"] = fi_df["issuer"].map(ticker_map)
-    print(f"Analyserar {len(fi_df)} matchade bolag via Yahoo Finance...", flush=True)
+    score = 0
+    reasons = []
 
-    candidates = []
-    for _, row in fi_df.iterrows():
-        metrics = analyze_stock(row["ticker"])
-        if not metrics:
-            continue
+    short_pct = row.get("short_pct", 0.0) or 0.0
+    delta_1w = row.get("delta_1w", 0.0) or 0.0
+    delta_4w = row.get("delta_4w", 0.0) or 0.0
+    weeks_inc = row.get("weeks_increasing", 0) or 0
 
-        if metrics["pct_from_52w_high"] >= -25.0 and metrics["market_cap_msek"] >= 2000:
-            score = 0
-            if row["delta_1w"] >= 0.3:
-                score += 2
-            if row["delta_4w"] >= 0.8:
-                score += 2
-            if row["weeks_increasing"] >= 2:
-                score += 1
-            if metrics["below_ma50"]:
-                score += 1
-            if (metrics["forward_pe"] or 0) > 25 or (metrics["ev_ebitda"] or 0) > 18:
-                score += 2
-            if metrics["free_cashflow_msek"] < 0:
-                score += 1
-            if (metrics["net_debt_to_ebitda"] or 0) > 3.5:
-                score += 1
-            if row["short_pct"] > 10.0:
-                score -= 2
+    if short_pct >= 5.0:
+        score += 2
+        reasons.append(f"hög blankning ({short_pct:.2f}%)")
+    elif short_pct >= 2.0:
+        score += 1
+        reasons.append(f"märkbar blankning ({short_pct:.2f}%)")
 
-            if score >= 5 and metrics["below_ma50"]:
-                status = "🔴 Högprioriterad granskning"
-            elif score >= 4:
-                status = "🟡 Bevaka – invänta trendbrott"
-            else:
-                status = "⚪ Lägre prioritet"
+    if delta_1w >= 0.25:
+        score += 1
+        reasons.append(f"+{delta_1w:.2f} pp senaste veckan")
+    if delta_4w >= 0.50:
+        score += 1
+        reasons.append(f"+{delta_4w:.2f} pp på 4 veckor")
+    if weeks_inc >= 2:
+        score += 1
+        reasons.append(f"stigande {weeks_inc} körningar i rad")
 
-            candidates.append({
-                "status": status,
-                "issuer": row["issuer"],
-                "ticker": row["ticker"],
-                "score": score,
-                "short_pct": row["short_pct"],
-                "delta_1w": row["delta_1w"],
-                "delta_4w": row["delta_4w"],
-                "weeks_increasing": int(row["weeks_increasing"]),
-                "history_recent": row["history_recent"],
-                "price": metrics["price"],
-                "pct_from_52w_high": metrics["pct_from_52w_high"],
-                "below_ma50": metrics["below_ma50"],
-                "below_ma200": metrics["below_ma200"],
-                "market_cap_msek": metrics["market_cap_msek"],
-                "ev_ebitda": metrics["ev_ebitda"],
-                "forward_pe": metrics["forward_pe"],
-                "gross_margin": metrics["gross_margin"],
-                "free_cashflow_msek": metrics["free_cashflow_msek"],
-                "net_debt_to_ebitda": metrics["net_debt_to_ebitda"],
-                "next_earnings_date": metrics["next_earnings_date"],
-            })
+    fpe = row.get("forward_pe")
+    if isinstance(fpe, (int, float)) and fpe > 22:
+        score += 1
+        reasons.append(f"hög P/E ({fpe:.1f})")
 
-    candidates.sort(
-        key=lambda x: (x["score"], x["delta_4w"], x["delta_1w"], x["short_pct"]),
-        reverse=True,
+    ev_eb = row.get("ev_ebitda")
+    if isinstance(ev_eb, (int, float)) and ev_eb > 15:
+        score += 1
+        reasons.append(f"hög EV/EBITDA ({ev_eb:.1f})")
+
+    fcf = row.get("free_cashflow_msek")
+    if isinstance(fcf, (int, float)) and fcf < 0:
+        score += 1
+        reasons.append(f"negativt kassaflöde ({fcf:.0f} MSEK)")
+
+    nd_eb = row.get("net_debt_to_ebitda")
+    if isinstance(nd_eb, (int, float)) and nd_eb > 3.0:
+        score += 1
+        reasons.append(f"hög nettoskuld/EBITDA ({nd_eb:.1f}x)")
+
+    below_ma50 = bool(row.get("below_ma50", False))
+    if below_ma50:
+        score += 1
+        reasons.append("under MA50")
+
+    passed = score >= 3
+    if not passed:
+        return False, score, "⚪ Under tröskel", ", ".join(reasons)
+
+    if score >= 4 and below_ma50:
+        status = "🟢 Stark kandidat"
+    else:
+        status = "🟡 Bevaka – invänta trendbrott"
+
+    return True, score, status, ", ".join(reasons)
+
+
+def generate_ai_report(candidates_df: pd.DataFrame, total_fi: int, matched_count: int, run_date: str) -> str:
+    """Genererar veckorapport via Gemini med modell-fallback."""
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        return (
+            f"# Blankningsrapport – {run_date}\n\n"
+            f"- Totalt antal positioner från FI: **{total_fi}**\n"
+            f"- Matchade bolag mot tickerlista: **{matched_count}**\n"
+            f"- Kandidater efter filter: **{len(candidates_df)}**\n\n"
+            "*Ingen Gemini API-nyckel hittades i miljön; grundsammanfattning skapad utan AI-text.*"
+        )
+
+    client = genai.Client(api_key=api_key)
+    top_preview = candidates_df.head(15).to_dict(orient="records") if not candidates_df.empty else []
+
+    prompt = (
+        f"Skriv en kortfattad, saklig svensk veckorapport om blankningsläget i svenska aktier per {run_date}.\n"
+        f"Statistik: {total_fi} FI-positioner, {matched_count} matchade bolag, {len(candidates_df)} kandidater.\n"
+        f"Kandidater (max 15): {json.dumps(top_preview, ensure_ascii=False)}\n"
+        "Om inga kandidater finns, förklara kort vad som kan påverka utfallet (t.ex. nyuppbyggd historik eller marknadsläge) "
+        "utan att ge finansiell rådgivning."
     )
 
-    if candidates:
-        pd.DataFrame(candidates).drop(columns=["history_recent"]).to_csv(RANKING_FILE, index=False)
-    else:
-        pd.DataFrame().to_csv(RANKING_FILE, index=False)
-
-    top_candidates = candidates[:5]
-    print(f"Hittade {len(candidates)} kandidater, skickar topp {len(top_candidates)} till rapport.", flush=True)
-
-    if not top_candidates:
-        with open(REPORT_FILE, "w", encoding="utf-8") as f:
-            f.write("Inga bolag matchade veckans blankningsfilter.\n")
-        return
-
-    prompt = f"""
-Du är en disciplinerad aktieanalytiker som hjälper mig sålla fram 2–4 välgenomtänkta blankningscase per år.
-Här är veckans toppkandidater från mitt automatiska FI- och nyckeltalsfilter med historisk trenddata (JSON):
-
-{json.dumps(top_candidates, indent=2, ensure_ascii=False)}
-
-Skriv en kort, skarp veckorapport på svenska i Markdown:
-1. En översiktstabell med status (trafikljus), poäng, bolag, blankning (%), förändring 1v / 4v, avstånd till 52v-högsta, värdering, Nettoskuld/EBITDA, tekniskt läge (under MA50/MA200) och nästa rapportdatum.
-2. För varje bolag:
-   - **Trend & trigger:** Kommentera blankningstrenden (`history_recent`) och varför bolaget triggade filtret.
-   - **Bear-case & rapportkontroll:** Vad jag ska granska i senaste kvartalsrapporten (kassaflöde, marginaler, skuldsättning) samt om nästa rapportdatum ligger nära i tid.
-   - **Risker / motkrafter:** T.ex. återköp, squeeze-risk, utdelning.
-Avsluta med en kort rekommendation om vilket 1 bolag som är mest värt att granska manuellt denna vecka.
-"""
-
-    client = genai.Client()
-    free_models = [
-        "gemini-4-hydrogen",
-        "gemini-3.8-flash",
-        "gemini-3.6-flash",
-        "gemini-3.5-flash-lite",
-    ]
-
-    report_text = None
-    last_error = None
-    for model_name in free_models:
-        signal.signal(signal.SIGALRM, _timeout_handler)
-        signal.alarm(35)
+    for model_name in MODELS_FALLBACK:
         try:
-            print(f"Genererar rapport med {model_name}...", flush=True)
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-            )
-            if response and response.text:
-                report_text = response.text
-                print(f"Rapport klar med {model_name}!", flush=True)
-                break
-        except Exception as exc:
-            last_error = exc
-            print(f"{model_name} hoppades över ({exc}), provar nästa modell...", flush=True)
+            resp = client.models.generate_content(model=model_name, contents=prompt)
+            if resp and getattr(resp, "text", None):
+                return resp.text.strip()
+        except Exception as e:
+            print(f"Modell {model_name} misslyckades: {e}", flush=True)
             time.sleep(1)
-        finally:
-            signal.alarm(0)
 
-    if not report_text:
-        lines = [
-            "# Veckans blankningskandidater (automatisk reservrapport)\n",
-            f"*OBS: Gemini API var tillfälligt överbelastat ({last_error}). Här är rådatan för toppkandidaterna:*\n",
-        ]
-        for c in top_candidates:
-            lines.append(
-                f"- **{c['status']} | {c['issuer']} ({c['ticker']})** – Poäng: **{c['score']}**, "
-                f"Blankning: {c['short_pct']} % (1v: {c['delta_1w']:+.2f}, 4v: {c['delta_4w']:+.2f}), "
-                f"Från 52v-högsta: {c['pct_from_52w_high']} %, Nettoskuld/EBITDA: {c['net_debt_to_ebitda']}"
-            )
-        report_text = "\n".join(lines)
+    return (
+        f"# Blankningsrapport – {run_date}\n\n"
+        f"- Totalt antal positioner från FI: **{total_fi}**\n"
+        f"- Matchade bolag mot tickerlista: **{matched_count}**\n"
+        f"- Kandidater efter filter: **{len(candidates_df)}**\n"
+    )
 
+
+def main() -> None:
+    run_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    fi_df = fetch_fi_positions()
+    print(f"Läste {len(fi_df)} aggregerade blankningspositioner direkt från FI:s registersida.", flush=True)
+
+    hist_df = update_history(fi_df, run_date)
+    enriched_df = attach_trend_metrics(fi_df, hist_df)
+
+    tickers_map = load_tickers_map()
+    rows_to_check = []
+    for _, r in enriched_df.iterrows():
+        ticker = guess_ticker(str(r["issuer"]), tickers_map)
+        if ticker:
+            item = r.to_dict()
+            item["ticker"] = ticker
+            rows_to_check.append(item)
+
+    print(f"Analyserar {len(rows_to_check)} matchade bolag via Yahoo Finance...", flush=True)
+
+    candidates = []
+    for item in rows_to_check:
+        try:
+            yf_data = fetch_yahoo_metrics(item["ticker"])
+            merged = {**item, **yf_data}
+            passed, score, status, reasons = score_and_filter(merged)
+            if passed:
+                merged["score"] = score
+                merged["status"] = status
+                merged["reasons"] = reasons
+                candidates.append(merged)
+        except Exception as e:
+            print(f"Fel vid analys av {item.get('issuer')} ({item.get('ticker')}): {e}", flush=True)
+
+    candidates.sort(key=lambda x: (x.get("score", 0), x.get("short_pct", 0.0)), reverse=True)
+    candidates_df = pd.DataFrame(candidates)
+
+    print(f"Hittade {len(candidates_df)} kandidater, skickar topp {min(len(candidates_df), 15)} till rapport.", flush=True)
+
+    # Spara ranking.csv (med kolumner även om den är tom)
+    if candidates_df.empty:
+        pd.DataFrame(
+            columns=[
+                "issuer",
+                "ticker",
+                "short_pct",
+                "delta_1w",
+                "delta_4w",
+                "score",
+                "status",
+                "reasons",
+            ]
+        ).to_csv(RANKING_FILE, index=False)
+    else:
+        candidates_df.to_csv(RANKING_FILE, index=False)
+
+    report_text = generate_ai_report(candidates_df, len(fi_df), len(rows_to_check), run_date)
     with open(REPORT_FILE, "w", encoding="utf-8") as f:
-        f.write(report_text)
+        f.write(report_text + "\n")
 
 
 if __name__ == "__main__":
