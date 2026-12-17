@@ -142,4 +142,4 @@ def get_with_browser_session(url: str, session, retries: int = 3):
     raise RuntimeError(f"FI:s server svarade med fel efter {retries} försök: {last_err}")
 
 
-def fetch_fi_data()
+def fetch_fi_data() -> pd.DataFrame:
