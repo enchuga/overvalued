@@ -1,7 +1,10 @@
 pandas
 odfpy
 openpyxl
+lxml
+html5lib
 requests
+curl_cffi
 yfinance
 google-genai
 streamlit
