@@ -9,16 +9,21 @@ import yfinance as yf
 from curl_cffi import requests
 from google import genai
 
-FI_URL = "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/"
+FI_CANDIDATE_URLS = [
+    "https://www.fi.se/sv/vara-register/blankningsregistret/",
+    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/",
+    "https://www.fi.se/sv/vara-register/blankningsregistret/blankningsregistret/",
+]
 TICKERS_FILE = "tickers.json"
 HISTORY_FILE = "history.csv"
 RANKING_FILE = "ranking.csv"
 REPORT_FILE = "report.md"
 
 MODELS_FALLBACK = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-2.5-flash-lite",
     "gemini-2.5-flash",
-    "gemini-2.5-pro",
-    "gemini-2.0-flash",
 ]
 
 
@@ -36,63 +41,92 @@ def load_tickers_map(path: str = TICKERS_FILE) -> dict[str, str]:
     return {}
 
 
+def _parse_fi_table_from_html(html: str) -> pd.DataFrame:
+    """Försöker extrahera blankningstabellen från HTML."""
+    try:
+        tables = pd.read_html(StringIO(html))
+    except Exception:
+        return pd.DataFrame()
+
+    for idx, tbl in enumerate(tables):
+        if tbl is None or tbl.empty or len(tbl.columns) < 2:
+            continue
+        df = tbl.copy()
+        df.columns = [str(c).strip() for c in df.columns]
+
+        col_map = {}
+        used_targets = set()
+        for col in df.columns:
+            low = col.lower()
+            target = None
+            if (
+                ("emittent" in low or "namn" in low or "utgivare" in low or "bolag" in low or "issuer" in low)
+                and "lei" not in low
+            ):
+                target = "issuer"
+            elif "blankning" in low or "position" in low or "andel" in low or "%" in low or "short" in low:
+                target = "short_pct"
+            elif "datum" in low or "date" in low:
+                target = "position_date"
+
+            if target and target not in used_targets:
+                col_map[col] = target
+                used_targets.add(target)
+
+        df = df.rename(columns=col_map)
+        if "issuer" not in df.columns or "short_pct" not in df.columns:
+            df = df.rename(columns={df.columns[0]: "issuer", df.columns[-1]: "short_pct"})
+
+        if isinstance(df["issuer"], pd.DataFrame):
+            df["issuer"] = df["issuer"].iloc[:, 0]
+        if isinstance(df["short_pct"], pd.DataFrame):
+            df["short_pct"] = df["short_pct"].iloc[:, 0]
+
+        df["issuer"] = df["issuer"].astype(str).str.strip()
+        df["short_pct"] = (
+            df["short_pct"]
+            .astype(str)
+            .str.replace("%", "", regex=False)
+            .str.replace(",", ".", regex=False)
+            .str.replace(" ", "", regex=False)
+        )
+        df["short_pct"] = pd.to_numeric(df["short_pct"], errors="coerce")
+        df = df.dropna(subset=["issuer", "short_pct"])
+        df = df[df["issuer"] != ""]
+        if len(df) > 0:
+            print(f"Hittade {len(df)} rader i tabell #{idx}.", flush=True)
+            return df
+
+    return pd.DataFrame()
+
+
 def fetch_fi_positions() -> pd.DataFrame:
     """Hämtar aggregerade blankningspositioner från Finansinspektionen via curl_cffi."""
-    resp = requests.get(FI_URL, impersonate="chrome", timeout=30)
-    resp.raise_for_status()
+    for url in FI_CANDIDATE_URLS:
+        try:
+            resp = requests.get(url, impersonate="chrome", timeout=30)
+            print(f"FI URL {url} -> status {resp.status_code} ({len(resp.text)} tecken)", flush=True)
+            if resp.status_code != 200:
+                continue
+            parsed = _parse_fi_table_from_html(resp.text)
+            if not parsed.empty:
+                return parsed
+        except Exception as e:
+            print(f"Fel vid hämtning från {url}: {e}", flush=True)
 
-    tables = pd.read_html(StringIO(resp.text))
-    if not tables:
-        raise RuntimeError("Hittade inga tabeller på FI:s blankningsregistersida.")
-
-    df = tables[0].copy()
-    df.columns = [str(c).strip() for c in df.columns]
-
-    col_map = {}
-    used_targets = set()
-    for col in df.columns:
-        low = col.lower()
-        target = None
-        if (
-            ("emittent" in low or "namn" in low or "utgivare" in low or "bolag" in low or "issuer" in low)
-            and "lei" not in low
-        ):
-            target = "issuer"
-        elif "blankning" in low or "position" in low or "andel" in low or "%" in low or "short" in low:
-            target = "short_pct"
-        elif "datum" in low or "date" in low:
-            target = "position_date"
-
-        if target and target not in used_targets:
-            col_map[col] = target
-            used_targets.add(target)
-
-    df = df.rename(columns=col_map)
-    if "issuer" not in df.columns or "short_pct" not in df.columns:
-        df = df.rename(columns={df.columns[0]: "issuer", df.columns[-1]: "short_pct"})
-
-    # Säkerhetsspärr om dubblettkolumnnamn ändå finns
-    if isinstance(df["issuer"], pd.DataFrame):
-        df["issuer"] = df["issuer"].iloc[:, 0]
-    if isinstance(df["short_pct"], pd.DataFrame):
-        df["short_pct"] = df["short_pct"].iloc[:, 0]
-
-    df["issuer"] = df["issuer"].astype(str).str.strip()
-    df["short_pct"] = (
-        df["short_pct"]
-        .astype(str)
-        .str.replace("%", "", regex=False)
-        .str.replace(",", ".", regex=False)
-        .str.replace(" ", "", regex=False)
-    )
-    df["short_pct"] = pd.to_numeric(df["short_pct"], errors="coerce")
-    df = df.dropna(subset=["issuer", "short_pct"])
-    df = df[df["issuer"] != ""]
-    return df
+    return pd.DataFrame(columns=["issuer", "short_pct"])
 
 
 def update_history(fi_df: pd.DataFrame, run_date: str) -> pd.DataFrame:
     """Uppdaterar history.csv med dagens FI-positioner och returnerar hela historiken."""
+    if fi_df.empty:
+        if os.path.exists(HISTORY_FILE) and os.path.getsize(HISTORY_FILE) > 0:
+            try:
+                return pd.read_csv(HISTORY_FILE)
+            except pd.errors.EmptyDataError:
+                pass
+        return pd.DataFrame(columns=["run_date", "issuer", "short_pct"])
+
     today_df = fi_df[["issuer", "short_pct"]].copy()
     today_df["run_date"] = run_date
     today_df = today_df[["run_date", "issuer", "short_pct"]]
@@ -114,27 +148,31 @@ def update_history(fi_df: pd.DataFrame, run_date: str) -> pd.DataFrame:
 
 def attach_trend_metrics(fi_df: pd.DataFrame, hist_df: pd.DataFrame) -> pd.DataFrame:
     """Beräknar delta_1w, delta_4w och weeks_increasing per bolag."""
+    if fi_df.empty:
+        return pd.DataFrame(columns=["issuer", "short_pct", "delta_1w", "delta_4w", "weeks_increasing"])
+
     trends = {}
-    for issuer, grp in hist_df.groupby("issuer"):
-        vals = pd.to_numeric(grp["short_pct"], errors="coerce").dropna().tolist()
-        if not vals:
-            continue
-        curr = vals[-1]
-        delta_1w = round(curr - vals[-2], 2) if len(vals) >= 2 else 0.0
-        delta_4w = round(curr - vals[-5], 2) if len(vals) >= 5 else round(curr - vals[0], 2)
+    if not hist_df.empty and {"issuer", "short_pct"}.issubset(hist_df.columns):
+        for issuer, grp in hist_df.groupby("issuer"):
+            vals = pd.to_numeric(grp["short_pct"], errors="coerce").dropna().tolist()
+            if not vals:
+                continue
+            curr = vals[-1]
+            delta_1w = round(curr - vals[-2], 2) if len(vals) >= 2 else 0.0
+            delta_4w = round(curr - vals[-5], 2) if len(vals) >= 5 else round(curr - vals[0], 2)
 
-        weeks_inc = 0
-        for i in range(len(vals) - 1, 0, -1):
-            if vals[i] > vals[i - 1]:
-                weeks_inc += 1
-            else:
-                break
+            weeks_inc = 0
+            for i in range(len(vals) - 1, 0, -1):
+                if vals[i] > vals[i - 1]:
+                    weeks_inc += 1
+                else:
+                    break
 
-        trends[str(issuer).strip().lower()] = {
-            "delta_1w": delta_1w,
-            "delta_4w": delta_4w,
-            "weeks_increasing": weeks_inc,
-        }
+            trends[str(issuer).strip().lower()] = {
+                "delta_1w": delta_1w,
+                "delta_4w": delta_4w,
+                "weeks_increasing": weeks_inc,
+            }
 
     out = fi_df.copy()
     out["delta_1w"] = out["issuer"].str.lower().map(lambda k: trends.get(k, {}).get("delta_1w", 0.0))
