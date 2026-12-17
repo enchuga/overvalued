@@ -248,3 +248,209 @@ def update_history_and_trends(current_df: pd.DataFrame) -> pd.DataFrame:
             "delta_4w": delta_4w,
             "weeks_increasing": streak_up,
             "history_recent": vals[-4:],
+        })
+
+    trends_df = pd.DataFrame(trend_rows)
+    return current_df.merge(trends_df, on="issuer", how="left")
+
+
+def analyze_stock(ticker: str) -> dict | None:
+    signal.signal(signal.SIGALRM, _timeout_handler)
+    signal.alarm(15)
+    try:
+        t = yf.Ticker(ticker)
+        info = t.info
+        hist = t.history(period="1y")
+        if hist.empty or len(hist) < 50:
+            return None
+
+        price = hist["Close"].iloc[-1]
+        high_52w = hist["Close"].max()
+        pct_from_high = ((price - high_52w) / high_52w) * 100
+        ma50 = hist["Close"].rolling(50).mean().iloc[-1]
+        ma200 = hist["Close"].rolling(200).mean().iloc[-1] if len(hist) >= 200 else None
+
+        total_debt = info.get("totalDebt")
+        total_cash = info.get("totalCash")
+        ebitda = info.get("ebitda")
+        net_debt_to_ebitda = None
+        if total_debt is not None and total_cash is not None and ebitda and ebitda > 0:
+            net_debt_to_ebitda = round((total_debt - total_cash) / ebitda, 2)
+
+        next_earnings = None
+        try:
+            cal = t.calendar
+            if isinstance(cal, dict) and cal.get("Earnings Date"):
+                first_date = cal["Earnings Date"][0]
+                next_earnings = first_date.isoformat() if hasattr(first_date, "isoformat") else str(first_date)
+        except Exception:
+            pass
+
+        return {
+            "ticker": ticker,
+            "price": round(float(price), 2),
+            "pct_from_52w_high": round(float(pct_from_52w_high), 1),
+            "below_ma50": bool(price < ma50),
+            "below_ma200": bool(ma200 is not None and price < ma200),
+            "market_cap_msek": round((info.get("marketCap") or 0) / 1e6, 0),
+            "ev_ebitda": info.get("enterpriseToEbitda"),
+            "forward_pe": info.get("forwardPE"),
+            "gross_margin": info.get("grossMargins"),
+            "free_cashflow_msek": round((info.get("freeCashflow") or 0) / 1e6, 1),
+            "net_debt_to_ebitda": net_debt_to_ebitda,
+            "next_earnings_date": next_earnings,
+        }
+    except Exception:
+        return None
+    finally:
+        signal.alarm(0)
+
+
+def main():
+    with open("tickers.json", "r", encoding="utf-8") as f:
+        ticker_map = json.load(f)
+
+    fi_df = fetch_fi_data()
+    fi_df = update_history_and_trends(fi_df)
+
+    fi_df = fi_df[fi_df["issuer"].isin(ticker_map.keys())].copy()
+    fi_df["ticker"] = fi_df["issuer"].map(ticker_map)
+    print(f"Analyserar {len(fi_df)} matchade bolag via Yahoo Finance...", flush=True)
+
+    candidates = []
+    for _, row in fi_df.iterrows():
+        metrics = analyze_stock(row["ticker"])
+        if not metrics:
+            continue
+
+        if metrics["pct_from_52w_high"] >= -25.0 and metrics["market_cap_msek"] >= 2000:
+            score = 0
+            if row["delta_1w"] >= 0.3:
+                score += 2
+            if row["delta_4w"] >= 0.8:
+                score += 2
+            if row["weeks_increasing"] >= 2:
+                score += 1
+            if metrics["below_ma50"]:
+                score += 1
+            if (metrics["forward_pe"] or 0) > 25 or (metrics["ev_ebitda"] or 0) > 18:
+                score += 2
+            if metrics["free_cashflow_msek"] < 0:
+                score += 1
+            if (metrics["net_debt_to_ebitda"] or 0) > 3.5:
+                score += 1
+            if row["short_pct"] > 10.0:
+                score -= 2
+
+            if score >= 5 and metrics["below_ma50"]:
+                status = "🔴 Högprioriterad granskning"
+            elif score >= 4:
+                status = "🟡 Bevaka – invänta trendbrott"
+            else:
+                status = "⚪ Lägre prioritet"
+
+            candidates.append({
+                "status": status,
+                "issuer": row["issuer"],
+                "ticker": row["ticker"],
+                "score": score,
+                "short_pct": row["short_pct"],
+                "delta_1w": row["delta_1w"],
+                "delta_4w": row["delta_4w"],
+                "weeks_increasing": int(row["weeks_increasing"]),
+                "history_recent": row["history_recent"],
+                "price": metrics["price"],
+                "pct_from_52w_high": metrics["pct_from_52w_high"],
+                "below_ma50": metrics["below_ma50"],
+                "below_ma200": metrics["below_ma200"],
+                "market_cap_msek": metrics["market_cap_msek"],
+                "ev_ebitda": metrics["ev_ebitda"],
+                "forward_pe": metrics["forward_pe"],
+                "gross_margin": metrics["gross_margin"],
+                "free_cashflow_msek": metrics["free_cashflow_msek"],
+                "net_debt_to_ebitda": metrics["net_debt_to_ebitda"],
+                "next_earnings_date": metrics["next_earnings_date"],
+            })
+
+    candidates.sort(
+        key=lambda x: (x["score"], x["delta_4w"], x["delta_1w"], x["short_pct"]),
+        reverse=True,
+    )
+
+    if candidates:
+        pd.DataFrame(candidates).drop(columns=["history_recent"]).to_csv(RANKING_FILE, index=False)
+    else:
+        pd.DataFrame().to_csv(RANKING_FILE, index=False)
+
+    top_candidates = candidates[:5]
+    print(f"Hittade {len(candidates)} kandidater, skickar topp {len(top_candidates)} till rapport.", flush=True)
+
+    if not top_candidates:
+        with open(REPORT_FILE, "w", encoding="utf-8") as f:
+            f.write("Inga bolag matchade veckans blankningsfilter.\n")
+        return
+
+    prompt = f"""
+Du är en disciplinerad aktieanalytiker som hjälper mig sålla fram 2–4 välgenomtänkta blankningscase per år.
+Här är veckans toppkandidater från mitt automatiska FI- och nyckeltalsfilter med historisk trenddata (JSON):
+
+{json.dumps(top_candidates, indent=2, ensure_ascii=False)}
+
+Skriv en kort, skarp veckorapport på svenska i Markdown:
+1. En översiktstabell med status (trafikljus), poäng, bolag, blankning (%), förändring 1v / 4v, avstånd till 52v-högsta, värdering, Nettoskuld/EBITDA, tekniskt läge (under MA50/MA200) och nästa rapportdatum.
+2. För varje bolag:
+   - **Trend & trigger:** Kommentera blankningstrenden (`history_recent`) och varför bolaget triggade filtret.
+   - **Bear-case & rapportkontroll:** Vad jag ska granska i senaste kvartalsrapporten (kassaflöde, marginaler, skuldsättning) samt om nästa rapportdatum ligger nära i tid.
+   - **Risker / motkrafter:** T.ex. återköp, squeeze-risk, utdelning.
+Avsluta med en kort rekommendation om vilket 1 bolag som är mest värt att granska manuellt denna vecka.
+"""
+
+    client = genai.Client()
+    free_models = [
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+    ]
+
+    report_text = None
+    last_error = None
+    for model_name in free_models:
+        signal.signal(signal.SIGALRM, _timeout_handler)
+        signal.alarm(35)
+        try:
+            print(f"Genererar rapport med {model_name}...", flush=True)
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+            )
+            if response and response.text:
+                report_text = response.text
+                print(f"Rapport klar med {model_name}!", flush=True)
+                break
+        except Exception as exc:
+            last_error = exc
+            print(f"{model_name} hoppades över ({exc}), provar nästa modell...", flush=True)
+            time.sleep(1)
+        finally:
+            signal.alarm(0)
+
+    if not report_text:
+        lines = [
+            "# Veckans blankningskandidater (automatisk reservrapport)\n",
+            f"*OBS: Gemini API var tillfälligt överbelastat ({last_error}). Här är rådatan för toppkandidaterna:*\n",
+        ]
+        for c in top_candidates:
+            lines.append(
+                f"- **{c['status']} | {c['issuer']} ({c['ticker']})** – Poäng: **{c['score']}**, "
+                f"Blankning: {c['short_pct']} % (1v: {c['delta_1w']:+.2f}, 4v: {c['delta_4w']:+.2f}), "
+                f"Från 52v-högsta: {c['pct_from_52w_high']} %, Nettoskuld/EBITDA: {c['net_debt_to_ebitda']}"
+            )
+        report_text = "\n".join(lines)
+
+    with open(REPORT_FILE, "w", encoding="utf-8") as f:
+        f.write(report_text)
+
+
+if __name__ == "__main__":
+    main()
