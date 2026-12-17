@@ -1,0 +1,6 @@
+pandas
+odfpy
+requests
+yfinance
+google-genai
+streamlit
