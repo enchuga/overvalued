@@ -1,28 +1,160 @@
 import io
 import json
 import os
+import re
 from datetime import date
+from urllib.parse import urljoin
 import pandas as pd
 import requests
 import yfinance as yf
 from google import genai
 
-FI_URL = "https://www.fi.se/sv/vara-register/blankningsregistret/GetAktuellPositionAggregerad/"
+FI_REGISTER_PAGE = "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/"
+FALLBACK_URLS = [
+    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/GetAktuellPositionAggregerad/",
+    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/GetAktuellPositionAggregerad",
+    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/GetAktuellPositionAggregerad/",
+    "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/GetAktuellPositionAggregerad",
+]
+
 HISTORY_FILE = "history.csv"
 RANKING_FILE = "ranking.csv"
 REPORT_FILE = "report.md"
 
 
-def fetch_fi_data() -> pd.DataFrame:
-    resp = requests.get(FI_URL, timeout=30)
-    resp.raise_for_status()
-    df = pd.read_excel(io.BytesIO(resp.content), engine="odf", skiprows=5)
-    df = df.iloc[:, [0, 2, 3]].copy()
+def parse_fi_excel(raw_bytes: bytes) -> pd.DataFrame:
+    """Läser FI:s fil (ODS eller XLSX) och hittar rätt kolumner dynamiskt."""
+    raw_df = None
+    for engine in ("odf", "openpyxl", None):
+        try:
+            buf = io.BytesIO(raw_bytes)
+            if engine:
+                raw_df = pd.read_excel(buf, engine=engine, header=None)
+            else:
+                raw_df = pd.read_excel(buf, header=None)
+            break
+        except Exception:
+            continue
+
+    if raw_df is None or raw_df.empty:
+        raise RuntimeError("Kunde inte tolka kalkylbladet från FI (varken som ODS eller XLSX).")
+
+    # Leta upp rubrikraden (brukar innehålla 'Emittent' / 'Innehavare' / 'Position' / 'LEI')
+    header_idx = None
+    for i in range(min(20, len(raw_df))):
+        row_vals = [str(x).strip().lower() for x in raw_df.iloc[i].tolist()]
+        joined = " ".join(row_vals)
+        if ("emittent" in joined or "utgivare" in joined or "namn" in joined or "issuer" in joined) and (
+            "%" in joined or "procent" in joined or "position" in joined or "blankning" in joined
+        ):
+            header_idx = i
+            break
+
+    if header_idx is not None:
+        headers = [str(x).strip().lower() for x in raw_df.iloc[header_idx].tolist()]
+        data = raw_df.iloc[header_idx + 1 :].copy()
+
+        issuer_col = next(
+            (idx for idx, h in enumerate(headers) if any(k in h for k in ("emittent", "utgivare", "bolag", "issuer", "namn"))),
+            0,
+        )
+        pct_col = next(
+            (idx for idx, h in enumerate(headers) if any(k in h for k in ("%", "procent", "andel", "position"))),
+            2,
+        )
+        date_col = next(
+            (idx for idx, h in enumerate(headers) if "datum" in h or "date" in h),
+            min(3, raw_df.shape[1] - 1),
+        )
+        df = data.iloc[:, [issuer_col, pct_col, date_col]].copy()
+    else:
+        # Fallback till FI:s klassiska kolumnlayout (skiprows=5, kolumn 0, 2, 3)
+        df = raw_df.iloc[6:, [0, 2, 3]].copy()
+
     df.columns = ["issuer", "short_pct", "fi_date"]
     df["issuer"] = df["issuer"].astype(str).str.strip()
+    # Hantera ev. svenskt decimalkomma (t.ex. "1,45")
+    df["short_pct"] = (
+        df["short_pct"]
+        .astype(str)
+        .str.replace(",", ".", regex=False)
+        .str.replace("%", "", regex=False)
+        .str.strip()
+    )
     df["short_pct"] = pd.to_numeric(df["short_pct"], errors="coerce")
     df["run_date"] = date.today().isoformat()
     return df.dropna(subset=["short_pct"])
+
+
+def fetch_fi_data() -> pd.DataFrame:
+    session = requests.Session()
+    session.headers.update({
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "sv-SE,sv;q=0.9,en;q=0.8",
+        "Referer": FI_REGISTER_PAGE,
+    })
+
+    candidate_urls = []
+
+    # Steg 1: Hämta nya registersidan och plocka ut nedladdningslänken för Aggregerade / Aktuella positioner
+    page = session.get(FI_REGISTER_PAGE, timeout=30)
+    page.raise_for_status()
+    html = page.text
+
+    # Hitta alla länkar (<a ... href="...">text</a>) på sidan
+    anchor_pattern = re.compile(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
+    prioritized = []
+    secondary = []
+
+    for href, anchor_html in anchor_pattern.findall(html):
+        if href.startswith("#") or href.lower().startswith("javascript:"):
+            continue
+        clean_text = re.sub(r"<[^>]+>", " ", anchor_html).strip().lower()
+        href_lower = href.lower()
+        full_url = urljoin(FI_REGISTER_PAGE, href)
+
+        # Högsta prioritet: länkar som nämner aggregerad eller aktuella positioner (eller pekar på filändelse/GetAktuell)
+        if "aggregerad" in href_lower or "aggregerad" in clean_text:
+            prioritized.append(full_url)
+        elif ("aktuella positioner" in clean_text or "aktuell" in href_lower) and "historik" not in clean_text:
+            prioritized.append(full_url)
+        elif any(ext in href_lower for ext in (".ods", ".xlsx", ".xls", ".csv", "download", "export")):
+            secondary.append(full_url)
+
+    # Om "Aggregerade positioner" ligger som rubrik ovanför en länk som bara heter "Aktuella positioner..."
+    agg_section = re.search(r"Aggregerade\s*positioner(.{0,1500})", html, re.IGNORECASE | re.DOTALL)
+    if agg_section:
+        for href, _ in anchor_pattern.findall(agg_section.group(1)):
+            full_url = urljoin(FI_REGISTER_PAGE, href)
+            if full_url not in candidate_urls:
+                candidate_urls.append(full_url)
+
+    for u in prioritized + secondary + FALLBACK_URLS:
+        if u not in candidate_urls and u.rstrip("/") != FI_REGISTER_PAGE.rstrip("/"):
+            candidate_urls.append(u)
+
+    # Steg 2: Prova kandidatlänkarna tills vi får en giltig kalkylbladsfil
+    errors = []
+    for url in candidate_urls:
+        try:
+            r = session.get(url, timeout=30, allow_redirects=True)
+            ctype = r.headers.get("Content-Type", "").lower()
+            if not r.ok or "/404" in r.url or "text/html" in ctype:
+                errors.append(f"{url} -> status {r.status_code} ({ctype})")
+                continue
+            return parse_fi_excel(r.content)
+        except Exception as exc:
+            errors.append(f"{url} -> {exc}")
+
+    raise RuntimeError(
+        "Kunde inte ladda ner FI:s fil för aggregerade blankningspositioner. "
+        f"Provade {len(candidate_urls)} länkar: {errors[:5]}"
+    )
 
 
 def update_history_and_trends(current_df: pd.DataFrame) -> pd.DataFrame:
