@@ -398,14 +398,49 @@ Skriv en kort, skarp veckorapport på svenska i Markdown:
 Avsluta med en kort rekommendation om vilket 1 bolag som är mest värt att granska manuellt denna vecka.
 """
 
+
     client = genai.Client()
-    response = client.models.generate_content(
-        model="gemini-4-hydrogen",
-        contents=prompt,
-    )
+    free_models = [
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+    ]
+
+    report_text = None
+    last_error = None
+    for model_name in free_models:
+        try:
+            print(f"Genererar rapport med {model_name}...")
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+            )
+            if response and response.text:
+                report_text = response.text
+                print(f"Rapport klar med {model_name}!")
+                break
+        except Exception as exc:
+            last_error = exc
+            print(f"{model_name} var upptagen ({exc}), provar nästa reservmodell...")
+            time.sleep(3)
+
+    if not report_text:
+        # Reservrapport om alla AI-modeller är tillfälligt överbelastade, så att data ändå sparas
+        lines = [
+            "# Veckans blankningskandidater (automatisk reservrapport)\n",
+            f"*OBS: Gemini API var tillfälligt överbelastat ({last_error}). Här är rådatan för toppkandidaterna:*\n",
+        ]
+        for c in top_candidates:
+            lines.append(
+                f"- **{c['status']} | {c['issuer']} ({c['ticker']})** – Poäng: **{c['score']}**, "
+                f"Blankning: {c['short_pct']} % (1v: {c['delta_1w']:+.2f}, 4v: {c['delta_4w']:+.2f}), "
+                f"Från 52v-högsta: {c['pct_from_52w_high']} %, Nettoskuld/EBITDA: {c['net_debt_to_ebitda']}"
+            )
+        report_text = "\n".join(lines)
 
     with open(REPORT_FILE, "w", encoding="utf-8") as f:
-        f.write(response.text)
+        f.write(report_text)
 
 
 if __name__ == "__main__":
