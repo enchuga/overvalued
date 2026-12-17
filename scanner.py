@@ -298,12 +298,12 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
 
 
 def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
-    """Balanserad filter- och poänglogik för ett mer selektivt kandidatflöde."""
+    """Fångar mellanstora bolag (>= 500 MSEK) med rimlig selektivitet."""
     mc = row.get("market_cap_msek")
     pct_high = row.get("pct_from_52w_high")
 
-    if isinstance(mc, (int, float)) and mc < 1500:
-        return False, 0, "⚪ Under börsvärdesgräns", "", "mcap_under_1500"
+    if isinstance(mc, (int, float)) and mc < 500:
+        return False, 0, "⚪ Under börsvärdesgräns", "", "mcap_under_500"
     if isinstance(pct_high, (int, float)) and pct_high < -35.0:
         return False, 0, "⚪ För långt från 52v-högsta", "", "below_52w_high_35"
 
