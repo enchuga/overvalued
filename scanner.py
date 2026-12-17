@@ -10,9 +10,8 @@ from curl_cffi import requests
 from google import genai
 
 FI_CANDIDATE_URLS = [
-    "https://www.fi.se/sv/vara-register/blankningsregistret/",
     "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/",
-    "https://www.fi.se/sv/vara-register/blankningsregistret/blankningsregistret/",
+    "https://www.fi.se/sv/vara-register/blankningsregistret/",
 ]
 TICKERS_FILE = "tickers.json"
 HISTORY_FILE = "history.csv"
@@ -25,6 +24,27 @@ MODELS_FALLBACK = [
     "gemini-2.5-flash-lite",
     "gemini-2.5-flash",
 ]
+
+
+def _normalize_short_pct_series(s: pd.Series) -> pd.Series:
+    """Konverterar blankningstext till numerisk procent och justerar 100x-värden (t.ex. 759.0 -> 7.59)."""
+    cleaned = (
+        s.astype(str)
+        .str.replace("%", "", regex=False)
+        .str.replace(",", ".", regex=False)
+        .str.replace(" ", "", regex=False)
+    )
+    vals = pd.to_numeric(cleaned, errors="coerce")
+
+    def fix_scale(v):
+        if pd.isna(v):
+            return v
+        x = float(v)
+        while abs(x) > 50.0:
+            x = x / 100.0
+        return round(x, 2)
+
+    return vals.apply(fix_scale)
 
 
 def load_tickers_map(path: str = TICKERS_FILE) -> dict[str, str]:
@@ -83,14 +103,7 @@ def _parse_fi_table_from_html(html: str) -> pd.DataFrame:
             df["short_pct"] = df["short_pct"].iloc[:, 0]
 
         df["issuer"] = df["issuer"].astype(str).str.strip()
-        df["short_pct"] = (
-            df["short_pct"]
-            .astype(str)
-            .str.replace("%", "", regex=False)
-            .str.replace(",", ".", regex=False)
-            .str.replace(" ", "", regex=False)
-        )
-        df["short_pct"] = pd.to_numeric(df["short_pct"], errors="coerce")
+        df["short_pct"] = _normalize_short_pct_series(df["short_pct"])
         df = df.dropna(subset=["issuer", "short_pct"])
         df = df[df["issuer"] != ""]
         if len(df) > 0:
@@ -100,8 +113,32 @@ def _parse_fi_table_from_html(html: str) -> pd.DataFrame:
     return pd.DataFrame()
 
 
+def _fallback_from_history() -> pd.DataFrame:
+    """Hämtar senaste kända positioner per bolag från history.csv om FI inte svarar."""
+    if not os.path.exists(HISTORY_FILE) or os.path.getsize(HISTORY_FILE) == 0:
+        return pd.DataFrame(columns=["issuer", "short_pct"])
+    try:
+        hist = pd.read_csv(HISTORY_FILE)
+        if hist.empty or not {"issuer", "short_pct"}.issubset(hist.columns):
+            return pd.DataFrame(columns=["issuer", "short_pct"])
+        df = hist.copy()
+        if "run_date" in df.columns:
+            df = df.sort_values("run_date")
+        df["issuer"] = df["issuer"].astype(str).str.strip()
+        df["short_pct"] = _normalize_short_pct_series(df["short_pct"])
+        df = df.dropna(subset=["issuer", "short_pct"])
+        df = df[df["issuer"] != ""]
+        latest = df.groupby("issuer", as_index=False).last()[["issuer", "short_pct"]]
+        if not latest.empty:
+            print(f"Använder {len(latest)} bolag från history.csv som reservkälla.", flush=True)
+        return latest
+    except Exception as e:
+        print(f"Kunde inte läsa reservdata från {HISTORY_FILE}: {e}", flush=True)
+        return pd.DataFrame(columns=["issuer", "short_pct"])
+
+
 def fetch_fi_positions() -> pd.DataFrame:
-    """Hämtar aggregerade blankningspositioner från Finansinspektionen via curl_cffi."""
+    """Hämtar FI-positioner via curl_cffi med fallback till history.csv vid fel/tomt svar."""
     for url in FI_CANDIDATE_URLS:
         try:
             resp = requests.get(url, impersonate="chrome", timeout=30)
@@ -114,30 +151,29 @@ def fetch_fi_positions() -> pd.DataFrame:
         except Exception as e:
             print(f"Fel vid hämtning från {url}: {e}", flush=True)
 
-    return pd.DataFrame(columns=["issuer", "short_pct"])
+    return _fallback_from_history()
 
 
 def update_history(fi_df: pd.DataFrame, run_date: str) -> pd.DataFrame:
-    """Uppdaterar history.csv med dagens FI-positioner och returnerar hela historiken."""
-    if fi_df.empty:
-        if os.path.exists(HISTORY_FILE) and os.path.getsize(HISTORY_FILE) > 0:
-            try:
-                return pd.read_csv(HISTORY_FILE)
-            except pd.errors.EmptyDataError:
-                pass
-        return pd.DataFrame(columns=["run_date", "issuer", "short_pct"])
-
-    today_df = fi_df[["issuer", "short_pct"]].copy()
-    today_df["run_date"] = run_date
-    today_df = today_df[["run_date", "issuer", "short_pct"]]
-
+    """Uppdaterar history.csv med normaliserade positioner och returnerar historiken."""
     if os.path.exists(HISTORY_FILE) and os.path.getsize(HISTORY_FILE) > 0:
         try:
             hist_df = pd.read_csv(HISTORY_FILE)
+            if not hist_df.empty and "short_pct" in hist_df.columns:
+                hist_df["short_pct"] = _normalize_short_pct_series(hist_df["short_pct"])
         except pd.errors.EmptyDataError:
             hist_df = pd.DataFrame(columns=["run_date", "issuer", "short_pct"])
     else:
         hist_df = pd.DataFrame(columns=["run_date", "issuer", "short_pct"])
+
+    if fi_df.empty:
+        if not hist_df.empty:
+            hist_df.to_csv(HISTORY_FILE, index=False)
+        return hist_df
+
+    today_df = fi_df[["issuer", "short_pct"]].copy()
+    today_df["run_date"] = run_date
+    today_df = today_df[["run_date", "issuer", "short_pct"]]
 
     combined = pd.concat([hist_df, today_df], ignore_index=True)
     combined = combined.drop_duplicates(subset=["run_date", "issuer"], keep="last")
@@ -154,7 +190,7 @@ def attach_trend_metrics(fi_df: pd.DataFrame, hist_df: pd.DataFrame) -> pd.DataF
     trends = {}
     if not hist_df.empty and {"issuer", "short_pct"}.issubset(hist_df.columns):
         for issuer, grp in hist_df.groupby("issuer"):
-            vals = pd.to_numeric(grp["short_pct"], errors="coerce").dropna().tolist()
+            vals = _normalize_short_pct_series(grp["short_pct"]).dropna().tolist()
             if not vals:
                 continue
             curr = vals[-1]
@@ -367,7 +403,7 @@ def generate_ai_report(candidates_df: pd.DataFrame, total_fi: int, matched_count
 def main() -> None:
     run_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     fi_df = fetch_fi_positions()
-    print(f"Läste {len(fi_df)} aggregerade blankningspositioner direkt från FI:s registersida.", flush=True)
+    print(f"Läste {len(fi_df)} aggregerade blankningspositioner.", flush=True)
 
     hist_df = update_history(fi_df, run_date)
     enriched_df = attach_trend_metrics(fi_df, hist_df)
