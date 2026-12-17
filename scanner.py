@@ -9,7 +9,7 @@ import yfinance as yf
 from curl_cffi import requests
 from google import genai
 
-FI_URL = "https://www.fi.se/sv/vara-register/blankningsregistret/blankningsregistret-aggreg/"
+FI_URL = "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/"
 TICKERS_FILE = "tickers.json"
 HISTORY_FILE = "history.csv"
 RANKING_FILE = "ranking.csv"
@@ -48,20 +48,20 @@ def fetch_fi_positions() -> pd.DataFrame:
     df = tables[0].copy()
     df.columns = [str(c).strip() for c in df.columns]
 
-    # Normalisera vanliga kolumnnamn från FI:s tabell
     col_map = {}
     for col in df.columns:
         low = col.lower()
-        if "namn" in low or "utgivare" in low or "bolag" in low or "issuer" in low:
-            col_map[col] = "issuer"
-        elif "position" in low or "andel" in low or "%" in low or "short" in low:
+        if "emittent" in low or "namn" in low or "utgivare" in low or "bolag" in low or "issuer" in low:
+            if "lei" not in low:
+                col_map[col] = "issuer"
+        elif "blankning" in low or "position" in low or "andel" in low or "%" in low or "short" in low:
             col_map[col] = "short_pct"
         elif "datum" in low or "date" in low:
             col_map[col] = "position_date"
 
     df = df.rename(columns=col_map)
     if "issuer" not in df.columns or "short_pct" not in df.columns:
-        df = df.rename(columns={df.columns[0]: "issuer", df.columns[1]: "short_pct"})
+        df = df.rename(columns={df.columns[0]: "issuer", df.columns[-1]: "short_pct"})
 
     df["issuer"] = df["issuer"].astype(str).str.strip()
     df["short_pct"] = (
@@ -132,7 +132,7 @@ def attach_trend_metrics(fi_df: pd.DataFrame, hist_df: pd.DataFrame) -> pd.DataF
 
 
 def guess_ticker(issuer: str, tickers_map: dict[str, str]) -> str | None:
-    """Matchar bolagsnamn mot tickers.json eller gör ett enkelt .ST-antagande."""
+    """Matchar bolagsnamn mot tickers.json."""
     key = issuer.strip().lower()
     if key in tickers_map:
         return tickers_map[key]
@@ -154,12 +154,7 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
     market_cap_msek = None
     mc = info.get("marketCap")
     if isinstance(mc, (int, float)) and mc > 0:
-        # Om valutan inte är SEK antas grovt SEK-omvandling saknas om kurs ej finns
-        currency = str(info.get("currency", "SEK")).upper()
-        if currency == "SEK":
-            market_cap_msek = round(mc / 1e6, 1)
-        else:
-            market_cap_msek = round(mc / 1e6, 1)
+        market_cap_msek = round(mc / 1e6, 1)
 
     forward_pe = info.get("forwardPE")
     ev_ebitda = info.get("enterpriseToEbitda")
@@ -207,16 +202,15 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
     }
 
 
-def score_and_filter(row: dict) -> tuple[bool, int, str, str]:
-    """Uppskattar blankningsintresse med uppmjukade trösklar för tidig/testfas."""
+def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
+    """Uppmjukat filter och poängsystem för test och tidig uppbyggnad av historik."""
     mc = row.get("market_cap_msek")
     pct_high = row.get("pct_from_52w_high")
 
-    # Uppmjukade grundkrav: >= 500 MSEK om känt, >= -45% från 52v-högsta om känt
     if isinstance(mc, (int, float)) and mc < 500:
-        return False, 0, "⚪ Under börsvärdesgräns", ""
+        return False, 0, "⚪ Under börsvärdesgräns", "", "mcap_under_500"
     if isinstance(pct_high, (int, float)) and pct_high < -45.0:
-        return False, 0, "⚪ För långt från 52v-högsta", ""
+        return False, 0, "⚪ För långt från 52v-högsta", "", "below_52w_high_45"
 
     score = 0
     reasons = []
@@ -229,14 +223,14 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str]:
     if short_pct >= 5.0:
         score += 2
         reasons.append(f"hög blankning ({short_pct:.2f}%)")
-    elif short_pct >= 2.0:
+    elif short_pct >= 1.5:
         score += 1
-        reasons.append(f"märkbar blankning ({short_pct:.2f}%)")
+        reasons.append(f"blankning ({short_pct:.2f}%)")
 
-    if delta_1w >= 0.25:
+    if delta_1w >= 0.20:
         score += 1
         reasons.append(f"+{delta_1w:.2f} pp senaste veckan")
-    if delta_4w >= 0.50:
+    if delta_4w >= 0.40:
         score += 1
         reasons.append(f"+{delta_4w:.2f} pp på 4 veckor")
     if weeks_inc >= 2:
@@ -244,40 +238,39 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str]:
         reasons.append(f"stigande {weeks_inc} körningar i rad")
 
     fpe = row.get("forward_pe")
-    if isinstance(fpe, (int, float)) and fpe > 22:
+    if isinstance(fpe, (int, float)) and fpe > 20:
         score += 1
-        reasons.append(f"hög P/E ({fpe:.1f})")
+        reasons.append(f"P/E {fpe:.1f}")
 
     ev_eb = row.get("ev_ebitda")
-    if isinstance(ev_eb, (int, float)) and ev_eb > 15:
+    if isinstance(ev_eb, (int, float)) and ev_eb > 14:
         score += 1
-        reasons.append(f"hög EV/EBITDA ({ev_eb:.1f})")
+        reasons.append(f"EV/EBITDA {ev_eb:.1f}")
 
     fcf = row.get("free_cashflow_msek")
     if isinstance(fcf, (int, float)) and fcf < 0:
         score += 1
-        reasons.append(f"negativt kassaflöde ({fcf:.0f} MSEK)")
+        reasons.append(f"negativt FCF ({fcf:.0f} MSEK)")
 
     nd_eb = row.get("net_debt_to_ebitda")
-    if isinstance(nd_eb, (int, float)) and nd_eb > 3.0:
+    if isinstance(nd_eb, (int, float)) and nd_eb > 2.5:
         score += 1
-        reasons.append(f"hög nettoskuld/EBITDA ({nd_eb:.1f}x)")
+        reasons.append(f"nettoskuld/EBITDA {nd_eb:.1f}x")
 
     below_ma50 = bool(row.get("below_ma50", False))
     if below_ma50:
         score += 1
         reasons.append("under MA50")
 
-    passed = score >= 3
-    if not passed:
-        return False, score, "⚪ Under tröskel", ", ".join(reasons)
+    if score < 2:
+        return False, score, "⚪ Under tröskel", ", ".join(reasons), "score_under_2"
 
     if score >= 4 and below_ma50:
         status = "🟢 Stark kandidat"
     else:
         status = "🟡 Bevaka – invänta trendbrott"
 
-    return True, score, status, ", ".join(reasons)
+    return True, score, status, ", ".join(reasons), "passed"
 
 
 def generate_ai_report(candidates_df: pd.DataFrame, total_fi: int, matched_count: int, run_date: str) -> str:
@@ -299,8 +292,7 @@ def generate_ai_report(candidates_df: pd.DataFrame, total_fi: int, matched_count
         f"Skriv en kortfattad, saklig svensk veckorapport om blankningsläget i svenska aktier per {run_date}.\n"
         f"Statistik: {total_fi} FI-positioner, {matched_count} matchade bolag, {len(candidates_df)} kandidater.\n"
         f"Kandidater (max 15): {json.dumps(top_preview, ensure_ascii=False)}\n"
-        "Om inga kandidater finns, förklara kort vad som kan påverka utfallet (t.ex. nyuppbyggd historik eller marknadsläge) "
-        "utan att ge finansiell rådgivning."
+        "Sammanfatta läget utan att ge finansiell rådgivning."
     )
 
     for model_name in MODELS_FALLBACK:
@@ -340,25 +332,31 @@ def main() -> None:
     print(f"Analyserar {len(rows_to_check)} matchade bolag via Yahoo Finance...", flush=True)
 
     candidates = []
+    drop_reasons: dict[str, int] = {}
     for item in rows_to_check:
         try:
             yf_data = fetch_yahoo_metrics(item["ticker"])
             merged = {**item, **yf_data}
-            passed, score, status, reasons = score_and_filter(merged)
+            passed, score, status, reasons, bucket = score_and_filter(merged)
+            drop_reasons[bucket] = drop_reasons.get(bucket, 0) + 1
             if passed:
                 merged["score"] = score
                 merged["status"] = status
                 merged["reasons"] = reasons
                 candidates.append(merged)
         except Exception as e:
+            drop_reasons["yf_error"] = drop_reasons.get("yf_error", 0) + 1
             print(f"Fel vid analys av {item.get('issuer')} ({item.get('ticker')}): {e}", flush=True)
 
     candidates.sort(key=lambda x: (x.get("score", 0), x.get("short_pct", 0.0)), reverse=True)
     candidates_df = pd.DataFrame(candidates)
 
-    print(f"Hittade {len(candidates_df)} kandidater, skickar topp {min(len(candidates_df), 15)} till rapport.", flush=True)
+    print(
+        f"Hittade {len(candidates_df)} kandidater, skickar topp {min(len(candidates_df), 15)} till rapport. "
+        f"Fördelning: {drop_reasons}",
+        flush=True,
+    )
 
-    # Spara ranking.csv (med kolumner även om den är tom)
     if candidates_df.empty:
         pd.DataFrame(
             columns=[
