@@ -2,84 +2,132 @@ import os
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Blankningsagent (FI)", layout="wide")
-st.title("📉 Blankningsagent – Sverige (FI)")
+st.set_page_config(
+    page_title="Blankningsagent – Sverige (FI)",
+    page_icon="📉",
+    layout="wide",
+)
 
-tab_rank, tab_rep, tab_chg, tab_chart = st.tabs([
+HISTORY_FILE = "history.csv"
+RANKING_FILE = "ranking.csv"
+REPORT_FILE = "report.md"
+
+
+def load_csv_safe(path: str) -> pd.DataFrame:
+    """Läser en CSV-fil säkert och returnerar en tom DataFrame om filen saknas eller är tom."""
+    if not os.path.exists(path) or os.path.getsize(path) == 0:
+        return pd.DataFrame()
+    try:
+        return pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
+
+
+def compute_changes(hist_df: pd.DataFrame) -> pd.DataFrame:
+    """Beräknar senaste blankningsnivå samt förändring över 1 och 4 veckor från historiken."""
+    if hist_df.empty or not {"run_date", "issuer", "short_pct"}.issubset(hist_df.columns):
+        return pd.DataFrame()
+
+    df = hist_df.copy()
+    df["short_pct"] = pd.to_numeric(df["short_pct"], errors="coerce")
+    df = df.dropna(subset=["issuer", "short_pct"]).sort_values(["issuer", "run_date"])
+
+    rows = []
+    for issuer, grp in df.groupby("issuer"):
+        vals = grp["short_pct"].tolist()
+        curr = vals[-1]
+        delta_1w = round(curr - vals[-2], 2) if len(vals) >= 2 else 0.0
+        delta_4w = round(curr - vals[-5], 2) if len(vals) >= 5 else round(curr - vals[0], 2)
+        rows.append({
+            "issuer": issuer,
+            "latest_date": grp["run_date"].iloc[-1],
+            "short_pct": round(curr, 2),
+            "delta_1w": delta_1w,
+            "delta_4w": delta_4w,
+        })
+
+    return pd.DataFrame(rows)
+
+
+rank_df = load_csv_safe(RANKING_FILE)
+hist_df = load_csv_safe(HISTORY_FILE)
+
+st.title("📉 Blankningsagent – Sverige (FI)")
+st.caption("Övervakning av aggregerade blankningspositioner från Finansinspektionen")
+
+tab_ranking, tab_report, tab_changes, tab_chart = st.tabs([
     "Rankade kandidater",
     "Veckans AI-rapport",
     "Största förändringar",
     "Bolagsgraf över tid",
 ])
 
-# --- FLIK 1: RANKADE KANDIDATER (TRAFIKLJUS) ---
-with tab_rank:
+with tab_ranking:
     st.subheader("Rankade kandidater denna vecka")
-    if os.path.exists("ranking.csv") and os.path.getsize("ranking.csv") > 0:
-        rank_df = pd.read_csv("ranking.csv")
-        if not rank_df.empty:
-            status_filter = st.multiselect(
-                "Filtrera på status:",
-                options=rank_df["status"].unique().tolist(),
-                default=rank_df["status"].unique().tolist(),
-            )
-            filtered_rank = rank_df[rank_df["status"].isin(status_filter)]
-            st.dataframe(filtered_rank, use_container_width=True, hide_index=True)
-        else:
-            st.info("Inga bolag klarade grundfiltret denna körning.")
+    if rank_df.empty:
+        st.info(
+            "Inga kandidater passerade filtret vid senaste körningen (`ranking.csv` är tom). "
+            "Kolla gärna **Veckans AI-rapport**, **Största förändringar** eller **Bolagsgraf över tid**."
+        )
     else:
-        st.info("Ingen `ranking.csv` hittades ännu. Kör arbetsflödet i GitHub Actions först.")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Antal kandidater", len(rank_df))
+        if "short_pct" in rank_df.columns:
+            c2.metric("Högsta blankning", f"{pd.to_numeric(rank_df['short_pct'], errors='coerce').max():.2f} %")
+        if "score" in rank_df.columns:
+            c3.metric("Högsta poäng", int(pd.to_numeric(rank_df["score"], errors="coerce").max()))
 
-# --- FLIK 2: GEMINI-RAPPORTEN ---
-with tab_rep:
-    if os.path.exists("report.md"):
-        with open("report.md", "r", encoding="utf-8") as f:
+        st.dataframe(rank_df, use_container_width=True, hide_index=True)
+
+with tab_report:
+    st.subheader("Veckans AI-rapport")
+    if os.path.exists(REPORT_FILE) and os.path.getsize(REPORT_FILE) > 0:
+        with open(REPORT_FILE, "r", encoding="utf-8") as f:
             st.markdown(f.read())
     else:
-        st.info("Ingen rapport har genererats ännu. Kör arbetsflödet i GitHub Actions först.")
+        st.info("Ingen rapport (`report.md`) hittades ännu.")
 
-# --- LÄS IN HISTORIKDATA ---
-if os.path.exists("history.csv"):
-    df = pd.read_csv("history.csv")
-    df["run_date"] = pd.to_datetime(df["run_date"])
-    df = df.sort_values(["issuer", "run_date"])
+with tab_changes:
+    st.subheader("Största blankningsförändringar")
+    changes_df = compute_changes(hist_df)
+    if changes_df.empty:
+        st.info("Ingen historikdata (`history.csv`) tillgänglig ännu.")
+    else:
+        period = st.radio(
+            "Visa förändring över",
+            options=["1 vecka (delta_1w)", "4 veckor (delta_4w)"],
+            horizontal=True,
+        )
+        sort_col = "delta_1w" if period.startswith("1") else "delta_4w"
+        sorted_df = changes_df.sort_values(by=[sort_col, "short_pct"], ascending=[False, False]).reset_index(drop=True)
+        st.dataframe(sorted_df, use_container_width=True, hide_index=True)
 
-    summary_rows = []
-    for issuer, grp in df.groupby("issuer"):
-        vals = grp["short_pct"].tolist()
-        curr = vals[-1]
-        delta_1w = round(curr - vals[-2], 2) if len(vals) >= 2 else 0.0
-        delta_4w = round(curr - vals[-5], 2) if len(vals) >= 5 else round(curr - vals[0], 2)
-        summary_rows.append({
-            "Bolag": issuer,
-            "Blankning (%)": curr,
-            "Förändring 1v (%-enh)": delta_1w,
-            "Förändring 4v (%-enh)": delta_4w,
-            "Senast uppdaterad": grp["run_date"].iloc[-1].strftime("%Y-%m-%d"),
-        })
-    summary_df = pd.DataFrame(summary_rows)
+with tab_chart:
+    st.subheader("Bolagsgraf över tid")
+    if hist_df.empty or not {"run_date", "issuer", "short_pct"}.issubset(hist_df.columns):
+        st.info("Ingen historikdata (`history.csv`) tillgänglig ännu.")
+    else:
+        clean_hist = hist_df.copy()
+        clean_hist["short_pct"] = pd.to_numeric(clean_hist["short_pct"], errors="coerce")
+        clean_hist = clean_hist.dropna(subset=["issuer", "short_pct"])
+        issuers = sorted(clean_hist["issuer"].unique().tolist())
 
-    # --- FLIK 3: SORTERBAR TABELL ---
-    with tab_chg:
-        st.subheader("Aktuell blankning & förändringstakt")
-        search = st.text_input("Sök bolag:", "")
-        filtered_df = summary_df[summary_df["Bolag"].str.contains(search, case=False, na=False)]
-        st.dataframe(
-            filtered_df.sort_values("Förändring 1v (%-enh)", ascending=False),
-            use_container_width=True,
-            hide_index=True,
+        selected = st.multiselect(
+            "Välj bolag att visa i grafen",
+            options=issuers,
+            default=issuers[:3] if len(issuers) >= 3 else issuers,
         )
 
-    # --- FLIK 4: INTERAKTIV GRAF ---
-    with tab_chart:
-        st.subheader("Utveckling över tid")
-        selected = st.selectbox("Välj bolag:", sorted(df["issuer"].unique()))
-        company_df = df[df["issuer"] == selected].set_index("run_date")[["short_pct"]]
-        company_df.columns = ["Blankning (%)"]
-        st.line_chart(company_df)
-        st.dataframe(company_df.sort_index(ascending=False), use_container_width=True)
-else:
-    with tab_chg:
-        st.info("Ingen historikfil (`history.csv`) hittades ännu.")
-    with tab_chart:
-        st.info("Ingen historikfil (`history.csv`) hittades ännu.")
+        if selected:
+            sub = clean_hist[clean_hist["issuer"].isin(selected)].copy()
+            sub["run_date"] = pd.to_datetime(sub["run_date"])
+            pivot_df = sub.pivot_table(
+                index="run_date",
+                columns="issuer",
+                values="short_pct",
+                aggfunc="last",
+            ).sort_index()
+            st.line_chart(pivot_df)
+        else:
+            st.warning("Välj minst ett bolag för att visa grafen.")
+            
