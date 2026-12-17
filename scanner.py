@@ -27,24 +27,31 @@ MODELS_FALLBACK = [
 
 
 def _normalize_short_pct_series(s: pd.Series) -> pd.Series:
-    """Konverterar blankningstext till numerisk procent och justerar 100x-värden (t.ex. 759.0 -> 7.59)."""
+    """Konverterar blankningstext till numerisk procent och justerar felaktigt skalade värden."""
+    raw_str = s.astype(str).str.strip()
+    has_explicit_decimal = raw_str.str.contains(r"[.,]\d+", regex=True)
+
     cleaned = (
-        s.astype(str)
-        .str.replace("%", "", regex=False)
+        raw_str.str.replace("%", "", regex=False)
         .str.replace(",", ".", regex=False)
         .str.replace(" ", "", regex=False)
     )
     vals = pd.to_numeric(cleaned, errors="coerce")
 
-    def fix_scale(v):
+    def fix_scale(v, explicit_dec: bool):
         if pd.isna(v):
             return v
         x = float(v)
         while abs(x) > 50.0:
             x = x / 100.0
+        if not explicit_dec and abs(x) > 10.0:
+            x = x / 10.0
         return round(x, 2)
 
-    return vals.apply(fix_scale)
+    return pd.Series(
+        [fix_scale(v, dec) for v, dec in zip(vals, has_explicit_decimal)],
+        index=s.index,
+    )
 
 
 def load_tickers_map(path: str = TICKERS_FILE) -> dict[str, str]:
@@ -291,14 +298,14 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
 
 
 def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
-    """Uppmjukat filter och poängsystem för test och tidig uppbyggnad av historik."""
+    """Balanserad filter- och poänglogik för ett mer selektivt kandidatflöde."""
     mc = row.get("market_cap_msek")
     pct_high = row.get("pct_from_52w_high")
 
-    if isinstance(mc, (int, float)) and mc < 500:
-        return False, 0, "⚪ Under börsvärdesgräns", "", "mcap_under_500"
-    if isinstance(pct_high, (int, float)) and pct_high < -45.0:
-        return False, 0, "⚪ För långt från 52v-högsta", "", "below_52w_high_45"
+    if isinstance(mc, (int, float)) and mc < 1500:
+        return False, 0, "⚪ Under börsvärdesgräns", "", "mcap_under_1500"
+    if isinstance(pct_high, (int, float)) and pct_high < -35.0:
+        return False, 0, "⚪ För långt från 52v-högsta", "", "below_52w_high_35"
 
     score = 0
     reasons = []
@@ -315,10 +322,10 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
         score += 1
         reasons.append(f"blankning ({short_pct:.2f}%)")
 
-    if delta_1w >= 0.20:
+    if delta_1w >= 0.25:
         score += 1
         reasons.append(f"+{delta_1w:.2f} pp senaste veckan")
-    if delta_4w >= 0.40:
+    if delta_4w >= 0.50:
         score += 1
         reasons.append(f"+{delta_4w:.2f} pp på 4 veckor")
     if weeks_inc >= 2:
@@ -326,12 +333,12 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
         reasons.append(f"stigande {weeks_inc} körningar i rad")
 
     fpe = row.get("forward_pe")
-    if isinstance(fpe, (int, float)) and fpe > 20:
+    if isinstance(fpe, (int, float)) and fpe > 22:
         score += 1
         reasons.append(f"P/E {fpe:.1f}")
 
     ev_eb = row.get("ev_ebitda")
-    if isinstance(ev_eb, (int, float)) and ev_eb > 14:
+    if isinstance(ev_eb, (int, float)) and ev_eb > 15:
         score += 1
         reasons.append(f"EV/EBITDA {ev_eb:.1f}")
 
@@ -341,7 +348,7 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
         reasons.append(f"negativt FCF ({fcf:.0f} MSEK)")
 
     nd_eb = row.get("net_debt_to_ebitda")
-    if isinstance(nd_eb, (int, float)) and nd_eb > 2.5:
+    if isinstance(nd_eb, (int, float)) and nd_eb > 3.0:
         score += 1
         reasons.append(f"nettoskuld/EBITDA {nd_eb:.1f}x")
 
@@ -350,8 +357,8 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
         score += 1
         reasons.append("under MA50")
 
-    if score < 2:
-        return False, score, "⚪ Under tröskel", ", ".join(reasons), "score_under_2"
+    if score < 3:
+        return False, score, "⚪ Under tröskel", ", ".join(reasons), "score_under_3"
 
     if score >= 4 and below_ma50:
         status = "🟢 Stark kandidat"
