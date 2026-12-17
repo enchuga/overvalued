@@ -34,8 +34,19 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add history.csv ranking.csv report.md
-          git diff --staged --quiet || git commit -m "Uppdatera blankningshistorik, ranking och veckorapport"
-          git push
+          if git diff --staged --quiet; then
+            echo "Inga ändringar i data- eller rapportfilerna att committa."
+            exit 0
+          fi
+          git commit -m "Uppdatera blankningshistorik, ranking och veckorapport"
+          if ! git pull --rebase origin main; then
+            echo "Konflikt vid rebase – behåller de nygenererade filerna från körningen."
+            git rebase --abort || true
+            git fetch origin main
+            git reset --soft origin/main
+            git commit -m "Uppdatera blankningshistorik, ranking och veckorapport"
+          fi
+          git push origin HEAD:main
 
       - name: Posta rapporten som en GitHub Issue (skickar mejl)
         env:
