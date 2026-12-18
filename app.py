@@ -72,7 +72,12 @@ with tab1:
             if "status" in df.columns
             else ["Alla"]
         )
-        selected_status = filter_col1.selectbox("Filtrera på status", statuses)
+        default_status_idx = statuses.index("🟢 Stark kandidat") if "🟢 Stark kandidat" in statuses else 0
+        selected_status = filter_col1.selectbox(
+            "Filtrera på status",
+            statuses,
+            index=default_status_idx,
+        )
         hide_late = filter_col2.checkbox("Dölj sen-fas-kandidater", value=False)
 
         view = df.copy()
@@ -80,6 +85,27 @@ with tab1:
             view = view[view["status"] == selected_status]
         if hide_late and "late_stage" in view.columns:
             view = view[~view["late_stage"].fillna(False)]
+
+        status_order = {
+            "🟢 Stark kandidat": 0,
+            "🟡 Bevaka – invänta trendbrott": 1,
+            "🟠 Sen fas – nedsida delvis prisad": 2,
+        }
+        if "status" in view.columns:
+            view["_status_rank"] = view["status"].map(lambda s: status_order.get(s, 9))
+            sort_cols = ["_status_rank"]
+            sort_asc = [True]
+            if "score" in view.columns:
+                view["score"] = pd.to_numeric(view["score"], errors="coerce")
+                sort_cols.append("score")
+                sort_asc.append(False)
+            if "short_pct" in view.columns:
+                view["short_pct"] = pd.to_numeric(view["short_pct"], errors="coerce")
+                sort_cols.append("short_pct")
+                sort_asc.append(False)
+            view = view.sort_values(sort_cols, ascending=sort_asc, kind="mergesort").drop(
+                columns=["_status_rank"]
+            )
 
         if "pe_ratio" in view.columns and "pe_source" in view.columns:
             view["pe_display"] = view.apply(
