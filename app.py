@@ -67,7 +67,11 @@ with tab1:
         col4.metric("Sen fas (≤ -22%)", late_count)
 
         filter_col1, filter_col2 = st.columns([2, 1])
-        statuses = ["Alla"] + sorted(df["status"].dropna().unique().tolist()) if "status" in df.columns else ["Alla"]
+        statuses = (
+            ["Alla"] + sorted(df["status"].dropna().unique().tolist())
+            if "status" in df.columns
+            else ["Alla"]
+        )
         selected_status = filter_col1.selectbox("Filtrera på status", statuses)
         hide_late = filter_col2.checkbox("Dölj sen-fas-kandidater", value=False)
 
@@ -149,6 +153,47 @@ with tab1:
             chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
             st.caption(f"**{chosen['issuer']} ({chosen.get('ticker', '')})** – {chosen.get('status', '')}")
             st.write(chosen["reasons"])
+
+        with st.expander("ℹ️ Förklaring av statusar, poäng och kolumner", expanded=False):
+            st.markdown(
+                """
+### Statusar & filterregler
+* **🟢 Stark kandidat:** Poäng **≥ 4**, kursen ligger **under MA50** och bolaget är **inte** i sen fas.
+* **🟡 Bevaka – invänta trendbrott:** Klarar tröskeln (**≥ 3 poäng**), men saknar kombinationen av ≥ 4 poäng och kurs under MA50.
+* **🟠 Sen fas – nedsida delvis prisad:** Ligger **≤ -22 %** från 52-veckorshögsta (överstyr grön status och ger **-1 poäng**).
+* **Utsållade i skannern:** Börsvärde `< 500 MSEK`, `< -35 %` från 52-veckorshögsta eller `< 3 poäng`.
+
+### Poäng i korthet
+* **Blankning:** ≥ 5 % (+2), 1,5–4,99 % (+1)
+* **Momentum:** +0,25 pp/1v (+1), +0,50 pp/4v (+1), ≥ 2 ökningar i rad (+1)
+* **Värdering & balans:** P/E 22–100 (+1), EV/EBITDA 15–100 (+1), negativt FCF (+1), nettoskuld/EBITDA > 3,0x (+1)
+* **Teknik & sen fas:** Under MA50 (+1), sen fas ≤ -22 % (-1)
+                """
+            )
+
+            col_desc = pd.DataFrame(
+                [
+                    ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
+                    ("Status", "Sammanfattande bedömning utifrån poäng, MA50 och sen-fas-regeln."),
+                    ("Skäl", "Kompakt sammanfattning av de signaler som triggade poäng/status."),
+                    ("Ticker", "Yahoo Finance-symbol som används för nyckeltal och kursdata."),
+                    ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
+                    ("Blankning %", "Aggregerad kort nettoposition i procent av aktiekapitalet."),
+                    ("Förändring 1v (pp)", "Förändring i procentenheter jämfört med föregående mätning/vecka."),
+                    ("Förändring 4v (pp)", "Förändring i procentenheter över cirka fyra veckor."),
+                    ("Ökningar i rad", "Antal på varandra följande körningar där blankningen stigit."),
+                    ("P/E", "Primärt rullande 12 månader (TTM), annars framåtblickande (FWD)."),
+                    ("EV/EBITDA", "Enterprise Value dividerat med EBITDA från Yahoo Finance."),
+                    ("Börsvärde (MSEK)", "Marknadsvärde i miljoner kronor (krav ≥ 500 MSEK)."),
+                    ("FCF (MSEK)", "Fritt kassaflöde i miljoner kronor; negativt FCF ger +1 poäng."),
+                    ("Nettoskuld/EBITDA", "Skuldsättningsmått; > 3,0x ger +1 poäng."),
+                    ("Från 52v-högsta %", "Avstånd i procent från högsta stängningskurs senaste året."),
+                    ("Under MA50", "Markerad om senaste kurs ligger under 50-dagars glidande medelvärde."),
+                    ("Sen fas", "Markerad vid ≤ -22 % från 52-veckorshögsta."),
+                ],
+                columns=["Kolumn", "Betydelse"],
+            )
+            st.dataframe(col_desc, use_container_width=True, hide_index=True)
 
 with tab2:
     st.subheader("Veckans AI-rapport")
