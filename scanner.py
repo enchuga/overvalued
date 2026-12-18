@@ -1,8 +1,10 @@
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
-from io import StringIO
+from io import BytesIO, StringIO
+from urllib.parse import urljoin
 
 import pandas as pd
 import yfinance as yf
@@ -68,6 +70,87 @@ def load_tickers_map(path: str = TICKERS_FILE) -> dict[str, str]:
     return {}
 
 
+def _find_ods_urls(html: str, base_url: str) -> list[str]:
+    """Letar upp potentiella .ods-länkar i HTML-svaret, prioriterat aggregerade positioner."""
+    hrefs = re.findall(r'href=["\']([^"\']*\.ods[^"\']*)["\']', html, flags=re.IGNORECASE)
+    if not hrefs:
+        return []
+
+    scored: list[tuple[int, str]] = []
+    seen: set[str] = set()
+    for raw_href in hrefs:
+        full_url = urljoin(base_url, raw_href.strip())
+        if full_url in seen:
+            continue
+        seen.add(full_url)
+
+        low = full_url.lower()
+        prio = 0
+        if "agg" in low or "aggreg" in low:
+            prio += 10
+        if "blank" in low or "short" in low:
+            prio += 5
+        if "akt" in low or "aktu" in low:
+            prio -= 2
+        scored.append((prio, full_url))
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [u for _, u in scored]
+
+
+def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
+    """Läser blankningspositioner från en .ods-fil i minnet."""
+    try:
+        sheets = pd.read_excel(BytesIO(content), sheet_name=None, engine="odf")
+    except Exception as e:
+        print(f"Kunde inte läsa .ods-fil med odfpy: {e}", flush=True)
+        return pd.DataFrame(columns=["issuer", "short_pct"])
+
+    for sheet_name, df in sheets.items():
+        if df is None or df.empty or len(df.columns) < 2:
+            continue
+
+        work = df.copy()
+        work.columns = [str(c).strip() for c in work.columns]
+
+        col_map = {}
+        used_targets = set()
+        for col in work.columns:
+            low = col.lower()
+            target = None
+            if (
+                ("emittent" in low or "issuer" in low or "namn" in low or "utgivare" in low or "bolag" in low)
+                and "lei" not in low
+            ):
+                target = "issuer"
+            elif "blankning" in low or "short" in low or "position" in low or "andel" in low or "%" in low:
+                target = "short_pct"
+
+            if target and target not in used_targets:
+                col_map[col] = target
+                used_targets.add(target)
+
+        work = work.rename(columns=col_map)
+        if not {"issuer", "short_pct"}.issubset(work.columns):
+            continue
+
+        if isinstance(work["issuer"], pd.DataFrame):
+            work["issuer"] = work["issuer"].iloc[:, 0]
+        if isinstance(work["short_pct"], pd.DataFrame):
+            work["short_pct"] = work["short_pct"].iloc[:, 0]
+
+        work["issuer"] = work["issuer"].astype(str).str.strip()
+        work["short_pct"] = _normalize_short_pct_series(work["short_pct"])
+        work = work.dropna(subset=["issuer", "short_pct"])
+        work = work[work["issuer"] != ""]
+        if not work.empty:
+            grouped = work.groupby("issuer", as_index=False)["short_pct"].max()
+            print(f"Läste {len(grouped)} bolag från .ods-blad '{sheet_name}'.", flush=True)
+            return grouped[["issuer", "short_pct"]]
+
+    return pd.DataFrame(columns=["issuer", "short_pct"])
+
+
 def _parse_fi_table_from_html(html: str) -> pd.DataFrame:
     """Försöker extrahera blankningstabellen från HTML."""
     try:
@@ -114,7 +197,7 @@ def _parse_fi_table_from_html(html: str) -> pd.DataFrame:
         df = df.dropna(subset=["issuer", "short_pct"])
         df = df[df["issuer"] != ""]
         if len(df) > 0:
-            print(f"Hittade {len(df)} rader i tabell #{idx}.", flush=True)
+            print(f"Hittade {len(df)} rader i HTML-tabell #{idx}.", flush=True)
             return df
 
     return pd.DataFrame()
@@ -145,18 +228,43 @@ def _fallback_from_history() -> pd.DataFrame:
 
 
 def fetch_fi_positions() -> pd.DataFrame:
-    """Hämtar FI-positioner via curl_cffi med fallback till history.csv vid fel/tomt svar."""
+    """Hämtar FI:s aggregerade .ods-lista via curl_cffi, med fallback till HTML-tabell och history.csv."""
+    session = requests.Session(impersonate="chrome")
+    html_candidates: list[tuple[str, str]] = []
+
     for url in FI_CANDIDATE_URLS:
         try:
-            resp = requests.get(url, impersonate="chrome", timeout=30)
+            resp = session.get(url, timeout=30)
             print(f"FI URL {url} -> status {resp.status_code} ({len(resp.text)} tecken)", flush=True)
             if resp.status_code != 200:
                 continue
-            parsed = _parse_fi_table_from_html(resp.text)
-            if not parsed.empty:
-                return parsed
+
+            html_candidates.append((url, resp.text))
+            ods_urls = _find_ods_urls(resp.text, url)
+            if ods_urls:
+                print(f"Hittade {len(ods_urls)} .ods-länk(ar) på {url}.", flush=True)
+
+            for ods_url in ods_urls:
+                try:
+                    ods_resp = session.get(
+                        ods_url,
+                        headers={"Referer": url},
+                        timeout=45,
+                    )
+                    print(f"FI ODS {ods_url} -> status {ods_resp.status_code} ({len(ods_resp.content)} byte)", flush=True)
+                    if ods_resp.status_code == 200 and len(ods_resp.content) > 500:
+                        parsed_ods = _parse_ods_bytes(ods_resp.content)
+                        if not parsed_ods.empty:
+                            return parsed_ods
+                except Exception as e:
+                    print(f"Fel vid nedladdning av .ods {ods_url}: {e}", flush=True)
         except Exception as e:
             print(f"Fel vid hämtning från {url}: {e}", flush=True)
+
+    for _, html in html_candidates:
+        parsed_html = _parse_fi_table_from_html(html)
+        if not parsed_html.empty:
+            return parsed_html
 
     return _fallback_from_history()
 
