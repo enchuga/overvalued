@@ -430,16 +430,16 @@ with tab1:
             chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
             ticker_txt = chosen.get("ticker", "")
             ticker_part = f" ({ticker_txt})" if pd.notna(ticker_txt) and str(ticker_txt).strip() else ""
-            st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}")
-            st.markdown(build_company_narrative(chosen))
-
             yahoo_url = build_yahoo_url(ticker_txt)
 
-            if pd.notna(ticker_txt) and str(ticker_txt).strip():
-                sym_txt = str(ticker_txt).strip()
-                price_hist = load_1y_price_history(sym_txt)
-                chart_col, _ = st.columns([1, 1])
-                with chart_col:
+            detail_col, _ = st.columns([1, 1])
+            with detail_col:
+                st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}")
+                st.markdown(build_company_narrative(chosen))
+
+                if pd.notna(ticker_txt) and str(ticker_txt).strip():
+                    sym_txt = str(ticker_txt).strip()
+                    price_hist = load_1y_price_history(sym_txt)
                     st.markdown(f"**1-års kursutveckling ({sym_txt})**")
                     if price_hist.empty:
                         st.caption("Kunde inte hämta 1-årshistorik från Yahoo Finance.")
@@ -449,10 +449,8 @@ with tab1:
                         ret_1y = ((last_close - first_close) / first_close) * 100.0 if first_close else 0.0
                         st.caption(f"Avkastning 1 år: **{ret_1y:+.1f} %** · Senaste: **{last_close:.2f}**")
                         st.altair_chart(build_1y_chart(price_hist, height=520), use_container_width=True)
-                    if yahoo_url:
-                        st.link_button(f"Öppna {chosen['issuer']} på Yahoo Finance", yahoo_url)
-            elif yahoo_url:
-                st.link_button(f"Öppna {chosen['issuer']} på Yahoo Finance", yahoo_url)
+                if yahoo_url:
+                    st.link_button(f"Öppna {chosen['issuer']} på Yahoo Finance", yahoo_url)
 
 with tab2:
     st.subheader("Veckans AI-rapport")
