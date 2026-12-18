@@ -92,8 +92,9 @@ with tab1:
         ordered_cols = [
             c
             for c in [
-                "status",
                 "issuer",
+                "status",
+                "reasons",
                 "ticker",
                 "score",
                 "short_pct",
@@ -108,16 +109,16 @@ with tab1:
                 "pct_from_52w_high",
                 "below_ma50",
                 "late_stage",
-                "reasons",
             ]
             if c in view.columns
         ]
 
         column_config = {
-            "status": st.column_config.TextColumn("Status", width="medium"),
-            "issuer": st.column_config.TextColumn("Bolag", width="large"),
-            "ticker": st.column_config.TextColumn("Ticker", width="small"),
-            "score": st.column_config.NumberColumn("Poäng", format="%d"),
+            "issuer": st.column_config.TextColumn("Bolag", width=230),
+            "status": st.column_config.TextColumn("Status", width=210),
+            "reasons": st.column_config.TextColumn("Skäl", width=520),
+            "ticker": st.column_config.TextColumn("Ticker", width=95),
+            "score": st.column_config.NumberColumn("Poäng", format="%d", width=75),
             "short_pct": st.column_config.NumberColumn("Blankning %", format="%.2f"),
             "delta_1w": st.column_config.NumberColumn("Förändring 1v (pp)", format="%+.2f"),
             "delta_4w": st.column_config.NumberColumn("Förändring 4v (pp)", format="%+.2f"),
@@ -130,7 +131,6 @@ with tab1:
             "pct_from_52w_high": st.column_config.NumberColumn("Från 52v-högsta %", format="%.1f"),
             "below_ma50": st.column_config.CheckboxColumn("Under MA50"),
             "late_stage": st.column_config.CheckboxColumn("Sen fas", help="≤ -22% från 52v-högsta"),
-            "reasons": st.column_config.TextColumn("Skäl", width="large"),
         }
 
         st.dataframe(
@@ -140,6 +140,15 @@ with tab1:
             height=680,
             column_config=column_config,
         )
+
+        if not view.empty and "issuer" in view.columns and "reasons" in view.columns:
+            selected_row_issuer = st.selectbox(
+                "Läs fullständigt skäl för valt bolag",
+                view["issuer"].dropna().tolist(),
+            )
+            chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
+            st.caption(f"**{chosen['issuer']} ({chosen.get('ticker', '')})** – {chosen.get('status', '')}")
+            st.write(chosen["reasons"])
 
 with tab2:
     st.subheader("Veckans AI-rapport")
