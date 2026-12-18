@@ -21,13 +21,19 @@ st.markdown(
     """
     <style>
         .stTabs [data-baseweb="tab-list"] {
-            gap: 1.5rem;
+            gap: 1.75rem;
+        }
+        .stTabs [data-baseweb="tab"],
+        .stTabs [data-baseweb="tab"] p,
+        button[data-baseweb="tab"],
+        button[data-baseweb="tab"] p {
+            font-size: 1.35rem !important;
+            font-weight: 600 !important;
+            line-height: 1.3 !important;
         }
         .stTabs [data-baseweb="tab"] {
-            font-size: 1.15rem;
-            font-weight: 600;
-            padding-top: 0.65rem;
-            padding-bottom: 0.65rem;
+            padding-top: 0.75rem !important;
+            padding-bottom: 0.75rem !important;
         }
         h3 {
             font-size: 1.85rem !important;
