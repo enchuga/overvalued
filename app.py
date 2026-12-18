@@ -64,6 +64,26 @@ def status_to_dot(status) -> str:
     return "⚪"
 
 
+def compute_new_issuers(ranking_df: pd.DataFrame, history_df: pd.DataFrame) -> set[str]:
+    """Identifierar nya bolag via fi_change=='NY' eller via fallback mot history.csv."""
+    new_set: set[str] = set()
+    if not ranking_df.empty and "issuer" in ranking_df.columns and "fi_change" in ranking_df.columns:
+        mask = ranking_df["fi_change"].astype(str).str.strip().str.upper() == "NY"
+        new_set.update(ranking_df.loc[mask, "issuer"].dropna().astype(str).str.strip())
+
+    if not new_set and not history_df.empty and {"run_date", "issuer"}.issubset(history_df.columns):
+        h = history_df.copy()
+        h["_date"] = pd.to_datetime(h["run_date"], errors="coerce")
+        dates = sorted(h["_date"].dropna().unique())
+        if len(dates) >= 2:
+            latest_d, prev_d = dates[-1], dates[-2]
+            latest_issuers = set(h.loc[h["_date"] == latest_d, "issuer"].dropna().astype(str).str.strip())
+            prev_issuers = set(h.loc[h["_date"] == prev_d, "issuer"].dropna().astype(str).str.strip())
+            new_set.update(latest_issuers - prev_issuers)
+
+    return {x for x in new_set if x}
+
+
 def _fmt_num(val, fmt: str) -> str | None:
     num = pd.to_numeric(val, errors="coerce")
     if pd.isna(num):
@@ -87,6 +107,8 @@ def build_company_narrative(chosen: pd.Series) -> str:
     parts: list[str] = []
 
     lead = f"**{issuer}**"
+    if bool(chosen.get("is_new", False)):
+        lead += " *(🆕 nytt på listan)*"
     if status:
         lead += f" är klassificerat som **{status}**"
     if score_txt:
@@ -237,7 +259,15 @@ with tab1:
         if "late_stage" not in df.columns and "pct_from_52w_high" in df.columns:
             df["late_stage"] = pd.to_numeric(df["pct_from_52w_high"], errors="coerce") <= -22.0
 
-        col1, col2, col3, col4 = st.columns(4)
+        new_issuers = compute_new_issuers(df, history_df)
+        df["is_new"] = (
+            df["issuer"].astype(str).str.strip().isin(new_issuers)
+            if "issuer" in df.columns
+            else False
+        )
+        df["new_flag"] = df["is_new"].map(lambda b: "🆕" if b else "")
+
+        col1, col2, col3, col4, col5 = st.columns(5)
         col1.metric("Antal kandidater", len(df))
         max_short = pd.to_numeric(df.get("short_pct"), errors="coerce").max()
         col2.metric("Högsta blankning", f"{max_short:.2f} %" if pd.notna(max_short) else "–")
@@ -245,6 +275,13 @@ with tab1:
         col3.metric("Högsta poäng", int(max_score) if pd.notna(max_score) else "–")
         late_count = int(df["late_stage"].fillna(False).sum()) if "late_stage" in df.columns else 0
         col4.metric("Sen fas (≤ -22%)", late_count)
+        new_count = int(df["is_new"].sum())
+        col5.metric("Nya bolag", new_count)
+
+        if new_count > 0:
+            new_names = sorted(df.loc[df["is_new"], "issuer"].dropna().unique().tolist())
+            preview = ", ".join(new_names[:8]) + (" …" if len(new_names) > 8 else "")
+            st.info(f"**{new_count} nytt bolag vid senaste körningen:** {preview}")
 
         status_order = {
             "🟢 Stark kandidat": 0,
@@ -252,7 +289,7 @@ with tab1:
             "🟠 Sen fas – nedsida delvis prisad": 2,
         }
 
-        filter_col1, filter_col2 = st.columns([3, 1])
+        filter_col1, filter_col2, filter_col3 = st.columns([3, 1, 1])
         available_statuses = (
             sorted(
                 df["status"].dropna().unique().tolist(),
@@ -271,7 +308,8 @@ with tab1:
             options=available_statuses,
             default=default_statuses,
         )
-        hide_late = filter_col2.checkbox("Dölj sen-fas-kandidater", value=False)
+        only_new = filter_col2.checkbox("Endast nya bolag", value=False)
+        hide_late = filter_col3.checkbox("Dölj sen-fas-kandidater", value=False)
 
         with st.expander("ℹ️ Förklaring av statusar, poäng och kolumner", expanded=False):
             st.markdown(
@@ -280,6 +318,7 @@ with tab1:
 * **🟢 Stark kandidat:** Poäng **≥ 4**, kursen ligger **under MA50** och bolaget är **inte** i sen fas.
 * **🟡 Bevaka – invänta trendbrott:** Klarar tröskeln (**≥ 3 poäng**), men saknar kombinationen av ≥ 4 poäng och kurs under MA50.
 * **🟠 Sen fas – nedsida delvis prisad:** Ligger **≤ -22 %** från 52-veckorshögsta (överstyr grön status och ger **-1 poäng**).
+* **🆕 Nytt bolag:** Markerad om bolaget har `fi_change == NY` eller saknades vid föregående datum i `history.csv`.
 * **Utsållade i skannern:** Börsvärde `< 500 MSEK`, `< -35 %` från 52-veckorshögsta eller `< 3 poäng`.
 
 ### Poäng i korthet
@@ -293,6 +332,7 @@ with tab1:
             col_desc = pd.DataFrame(
                 [
                     ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
+                    ("Ny", "🆕 om bolaget är nytt på listan vid senaste körningen."),
                     ("Yahoo", "Direktlänk till bolagets ticker på Yahoo Finance."),
                     ("Status", "🟢 Stark kandidat · 🟡 Bevaka · 🟠 Sen fas · 🔴/⚪ Övrigt."),
                     ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
@@ -318,6 +358,8 @@ with tab1:
         view = df.copy()
         if selected_statuses and "status" in view.columns:
             view = view[view["status"].isin(selected_statuses)]
+        if only_new:
+            view = view[view["is_new"]]
         if hide_late and "late_stage" in view.columns:
             view = view[~view["late_stage"].fillna(False)]
 
@@ -359,6 +401,7 @@ with tab1:
             c
             for c in [
                 "issuer",
+                "new_flag",
                 "yahoo_url",
                 "status_dot",
                 "score",
@@ -382,6 +425,7 @@ with tab1:
 
         column_config = {
             "issuer": st.column_config.TextColumn("Bolag", width=250),
+            "new_flag": st.column_config.TextColumn("Ny", help="Nytt bolag vid senaste körning", width=55),
             "yahoo_url": st.column_config.LinkColumn(
                 "Yahoo",
                 help="Öppna tickern på Yahoo Finance",
@@ -432,9 +476,10 @@ with tab1:
                 chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
                 ticker_txt = chosen.get("ticker", "")
                 ticker_part = f" ({ticker_txt})" if pd.notna(ticker_txt) and str(ticker_txt).strip() else ""
+                new_badge = " · 🆕 Nytt på listan" if bool(chosen.get("is_new", False)) else ""
                 yahoo_url = build_yahoo_url(ticker_txt)
 
-                st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}")
+                st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}{new_badge}")
                 st.markdown(build_company_narrative(chosen))
 
                 if pd.notna(ticker_txt) and str(ticker_txt).strip():
