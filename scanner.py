@@ -453,8 +453,10 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
     trailing_pe = info.get("trailingPE")
     forward_pe = info.get("forwardPE")
     pe_val = trailing_pe if isinstance(trailing_pe, (int, float)) and trailing_pe > 0 else forward_pe
-    pe_source = "TTM" if isinstance(trailing_pe, (int, float)) and trailing_pe > 0 else (
-        "FWD" if isinstance(forward_pe, (int, float)) and forward_pe > 0 else None
+    pe_source = (
+        "TTM"
+        if isinstance(trailing_pe, (int, float)) and trailing_pe > 0
+        else ("FWD" if isinstance(forward_pe, (int, float)) and forward_pe > 0 else None)
     )
 
     ev_ebitda = info.get("enterpriseToEbitda")
@@ -504,15 +506,17 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
     }
 
 
-def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
-    """Fångar mellanstora bolag (>= 500 MSEK) med rimlig selektivitet."""
+def score_and_filter(row: dict) -> tuple[bool, int, str, str, str, bool]:
+    """Fångar mellanstora bolag (>= 500 MSEK) med sen-fas-markering och poängjustering."""
     mc = row.get("market_cap_msek")
     pct_high = row.get("pct_from_52w_high")
 
     if isinstance(mc, (int, float)) and mc < 500:
-        return False, 0, "⚪ Under börsvärdesgräns", "", "mcap_under_500"
+        return False, 0, "⚪ Under börsvärdesgräns", "", "mcap_under_500", False
     if isinstance(pct_high, (int, float)) and pct_high < -35.0:
-        return False, 0, "⚪ För långt från 52v-högsta", "", "below_52w_high_35"
+        return False, 0, "⚪ För långt från 52v-högsta", "", "below_52w_high_35", False
+
+    late_stage = bool(isinstance(pct_high, (int, float)) and pct_high <= -22.0)
 
     score = 0
     reasons = []
@@ -565,15 +569,21 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
         score += 1
         reasons.append("under MA50")
 
-    if score < 3:
-        return False, score, "⚪ Under tröskel", ", ".join(reasons), "score_under_3"
+    if late_stage:
+        score -= 1
+        reasons.append(f"sen fas ({pct_high:.1f}% från 52v-högsta)")
 
-    if score >= 4 and below_ma50:
+    if score < 3:
+        return False, score, "⚪ Under tröskel", ", ".join(reasons), "score_under_3", late_stage
+
+    if late_stage:
+        status = "🟠 Sen fas – nedsida delvis prisad"
+    elif score >= 4 and below_ma50:
         status = "🟢 Stark kandidat"
     else:
         status = "🟡 Bevaka – invänta trendbrott"
 
-    return True, score, status, ", ".join(reasons), "passed"
+    return True, score, status, ", ".join(reasons), "passed", late_stage
 
 
 def generate_ai_report(candidates_df: pd.DataFrame, total_fi: int, matched_count: int, run_date: str) -> str:
@@ -640,12 +650,13 @@ def main() -> None:
         try:
             yf_data = fetch_yahoo_metrics(item["ticker"])
             merged = {**item, **yf_data}
-            passed, score, status, reasons, bucket = score_and_filter(merged)
+            passed, score, status, reasons, bucket, late_stage = score_and_filter(merged)
             drop_reasons[bucket] = drop_reasons.get(bucket, 0) + 1
             if passed:
                 merged["score"] = score
                 merged["status"] = status
                 merged["reasons"] = reasons
+                merged["late_stage"] = late_stage
                 candidates.append(merged)
         except Exception as e:
             drop_reasons["yf_error"] = drop_reasons.get("yf_error", 0) + 1
@@ -663,13 +674,14 @@ def main() -> None:
     if candidates_df.empty:
         pd.DataFrame(
             columns=[
+                "status",
                 "issuer",
                 "ticker",
+                "score",
                 "short_pct",
                 "delta_1w",
                 "delta_4w",
-                "score",
-                "status",
+                "late_stage",
                 "reasons",
             ]
         ).to_csv(RANKING_FILE, index=False)
