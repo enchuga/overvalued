@@ -15,6 +15,8 @@ FI_CANDIDATE_URLS = [
     "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/",
     "https://www.fi.se/sv/vara-register/blankningsregistret/",
 ]
+FI_AGGREGATED_ODS_URL = "https://www.fi.se/BlankningsRegister/GetBlankningsregisterAggregat"
+
 TICKERS_FILE = "tickers.json"
 HISTORY_FILE = "history.csv"
 RANKING_FILE = "ranking.csv"
@@ -119,7 +121,13 @@ def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
             low = col.lower()
             target = None
             if (
-                ("emittent" in low or "issuer" in low or "namn" in low or "utgivare" in low or "bolag" in low)
+                (
+                    "emittent" in low
+                    or "issuer" in low
+                    or "namn" in low
+                    or "utgivare" in low
+                    or "bolag" in low
+                )
                 and "lei" not in low
             ):
                 target = "issuer"
@@ -170,7 +178,13 @@ def _parse_fi_table_from_html(html: str) -> pd.DataFrame:
             low = col.lower()
             target = None
             if (
-                ("emittent" in low or "namn" in low or "utgivare" in low or "bolag" in low or "issuer" in low)
+                (
+                    "emittent" in low
+                    or "namn" in low
+                    or "utgivare" in low
+                    or "bolag" in low
+                    or "issuer" in low
+                )
                 and "lei" not in low
             ):
                 target = "issuer"
@@ -228,44 +242,71 @@ def _fallback_from_history() -> pd.DataFrame:
 
 
 def fetch_fi_positions() -> pd.DataFrame:
-    """Hämtar FI:s aggregerade .ods-lista via curl_cffi, med fallback till HTML-tabell och history.csv."""
+    """Hämtar FI:s aggregerade .ods-lista direkt från XHR-endpointen, med HTML- och historik-fallback."""
     session = requests.Session(impersonate="chrome")
+    referer_url = FI_CANDIDATE_URLS[0]
     html_candidates: list[tuple[str, str]] = []
 
     for url in FI_CANDIDATE_URLS:
         try:
             resp = session.get(url, timeout=30)
             print(f"FI URL {url} -> status {resp.status_code} ({len(resp.text)} tecken)", flush=True)
-            if resp.status_code != 200:
-                continue
-
-            html_candidates.append((url, resp.text))
-            ods_urls = _find_ods_urls(resp.text, url)
-            if ods_urls:
-                print(f"Hittade {len(ods_urls)} .ods-länk(ar) på {url}.", flush=True)
-
-            for ods_url in ods_urls:
-                try:
-                    ods_resp = session.get(
-                        ods_url,
-                        headers={"Referer": url},
-                        timeout=45,
-                    )
-                    print(f"FI ODS {ods_url} -> status {ods_resp.status_code} ({len(ods_resp.content)} byte)", flush=True)
-                    if ods_resp.status_code == 200 and len(ods_resp.content) > 500:
-                        parsed_ods = _parse_ods_bytes(ods_resp.content)
-                        if not parsed_ods.empty:
-                            return parsed_ods
-                except Exception as e:
-                    print(f"Fel vid nedladdning av .ods {ods_url}: {e}", flush=True)
+            if resp.status_code == 200:
+                referer_url = url
+                html_candidates.append((url, resp.text))
         except Exception as e:
             print(f"Fel vid hämtning från {url}: {e}", flush=True)
 
+    # 1. Direkt XHR-endpoint för aggregerade positioner (.ods)
+    ts_ms = int(time.time() * 1000)
+    ods_endpoints = [
+        f"{FI_AGGREGATED_ODS_URL}?_={ts_ms}",
+        FI_AGGREGATED_ODS_URL,
+    ]
+    for ods_url in ods_endpoints:
+        try:
+            ods_resp = session.get(
+                ods_url,
+                headers={
+                    "Referer": referer_url,
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+                timeout=45,
+            )
+            print(
+                f"FI ODS {ods_url} -> status {ods_resp.status_code} ({len(ods_resp.content)} byte)",
+                flush=True,
+            )
+            if ods_resp.status_code == 200 and len(ods_resp.content) > 500:
+                parsed_ods = _parse_ods_bytes(ods_resp.content)
+                if not parsed_ods.empty:
+                    return parsed_ods
+        except Exception as e:
+            print(f"Fel vid nedladdning av .ods {ods_url}: {e}", flush=True)
+
+    # 2. Eventuella statiska .ods-länkar i HTML-svaret
+    for url, html in html_candidates:
+        for ods_url in _find_ods_urls(html, url):
+            try:
+                ods_resp = session.get(ods_url, headers={"Referer": url}, timeout=45)
+                print(
+                    f"FI ODS (HTML) {ods_url} -> status {ods_resp.status_code} ({len(ods_resp.content)} byte)",
+                    flush=True,
+                )
+                if ods_resp.status_code == 200 and len(ods_resp.content) > 500:
+                    parsed_ods = _parse_ods_bytes(ods_resp.content)
+                    if not parsed_ods.empty:
+                        return parsed_ods
+            except Exception as e:
+                print(f"Fel vid nedladdning av HTML .ods {ods_url}: {e}", flush=True)
+
+    # 3. HTML-tabell som reserv
     for _, html in html_candidates:
         parsed_html = _parse_fi_table_from_html(html)
         if not parsed_html.empty:
             return parsed_html
 
+    # 4. Sista reserv: history.csv
     return _fallback_from_history()
 
 
