@@ -1,14 +1,32 @@
-**Veckorapport: Blankningsläget i svenska aktier (per 2026-12-18)**
+**Veckorapport: Blankningsläget i svenska aktier**
+*Datum: 2026-12-18*
 
-* **Totalt antal FI-positioner:** 331
+**Marknadsöversikt**
+* **Registrerade FI-positioner:** 331
 * **Matchade bolag:** 225
-* **Aktuella kandidater i urvalet:** 90
+* **Identifierade kandidater:** 90
 
-**Marknadsöversikt och framträdande kandidater**
-Rapporten sammanställer aktuella korta positioner rapporterade till Finansinspektionen. Bland de mest framträdande bolagen med betydande blankningsnivåer och särskilda fundamentalvärden märks följande:
+---
 
-* **Högsta blankningsnivåerna:** BioGaia AB och Pandox Aktiebolag toppar listan med en blankningsandel på 49,0 %, följt av Asmodee Group AB (45,0 %) och Attendo AB (38,0 %).
-* **Starka kandidater under MA50:** Flera bolag handlas under sitt 50-dagars glidande medelvärde och uppvisar ansträngda värderingar eller svagare kassaflöden, däribland Troax Group AB (P/E 213,3 och negativt fritt kassaflöde), Stora Enso ser. R (27,0 % blankning) samt industrijättar som Epiroc, Indutrade och ABB.
-* **Fastighet och belåning:** Särskilt inom fastighets- och investmentsektorn syns bolag med hög nettoskuld i förhållande till EBITDA, såsom Pandox (10,5x), Cibus Real Estate (10,5x) och Castellum (8,5x), där flera för närvarande bevakas för eventuella trendbrott (handlas över MA50).
+### Aktuella kandidater (urval)
 
+Följande bolag utmärker sig utifrån blankningsnivåer samt grundläggande värderings- och balansräkningsmått:
+
+* **BioGaia AB (BIOG-B.ST)** – Blankning: 49,0% | P/E: 27,9 | Under MA50 *(Stark kandidat)*
+* **Pandox Aktiebolag (PNDX-B.ST)** – Blankning: 49,0% | EV/EBITDA: 17,5 | Nettoskuld/EBITDA: 10,5x *(Bevaka)*
+* **Asmodee Group AB (ASMDEE-B.ST)** – Blankning: 45,0% | P/E: 155,5 | Under MA50 *(Stark kandidat)*
+* **Attendo AB (publ) (ATT.ST)** – Blankning: 38,0% | P/E: 34,5 | Nettoskuld/EBITDA: 6,7x *(Bevaka)*
+* **Stora Enso ser. R (STE-R.ST)** – Blankning: 27,0% | EV/EBITDA: 110,0 | Under MA50 *(Stark kandidat)*
+* **AddLife AB (ALIF-B.ST)** – Blankning: 19,0% | P/E: 59,4 | Nettoskuld/EBITDA: 3,0x *(Bevaka)*
+* **Epiroc Aktiebolag (EPI-A.ST)** – Blankning: 19,0% | P/E: 27,9 | Under MA50 *(Stark kandidat)*
+* **Indutrade Aktiebolag (INDT.ST)** – Blankning: 17,0% | P/E: 29,6 | Under MA50 *(Stark kandidat)*
+* **Cibus Real Estate AB (CIBUS.ST)** – Blankning: 11,9% | P/E: 144,9 | Nettoskuld/EBITDA: 10,5x *(Bevaka)*
+* **ABB Ltd (ABB.ST)** – Blankning: 11,0% | P/E: 31,8 | Under MA50 *(Stark kandidat)*
+* **Svenska Cellulosa SCA (SCA-B.ST)** – Blankning: 8,2% | EV/EBITDA: 27,9 | Under MA50 *(Stark kandidat)*
+* **Alfa Laval AB (ALFA.ST)** – Blankning: 8,0% | P/E: 24,2 | Under MA50 *(Stark kandidat)*
+* **Castellum Aktiebolag (CAST.ST)** – Blankning: 7,3% | Negativt FCF | Nettoskuld/EBITDA: 8,5x *(Bevaka)*
+* **RaySearch Laboratories (RAY-B.ST)** – Blankning: 7,1% | P/E: 24,1 | Under MA50 *(Stark kandidat)*
+* **Troax Group AB (TROAX.ST)** – Blankning: 2,0% | P/E: 213,3 | Under MA50 *(Stark kandidat)*
+
+---
 *Rapporten utgör endast statistisk sammanställning och är inte finansiell rådgivning.*
