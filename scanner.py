@@ -450,7 +450,13 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
     if isinstance(mc, (int, float)) and mc > 0:
         market_cap_msek = round(mc / 1e6, 1)
 
+    trailing_pe = info.get("trailingPE")
     forward_pe = info.get("forwardPE")
+    pe_val = trailing_pe if isinstance(trailing_pe, (int, float)) and trailing_pe > 0 else forward_pe
+    pe_source = "TTM" if isinstance(trailing_pe, (int, float)) and trailing_pe > 0 else (
+        "FWD" if isinstance(forward_pe, (int, float)) and forward_pe > 0 else None
+    )
+
     ev_ebitda = info.get("enterpriseToEbitda")
     fcf = info.get("freeCashflow")
     fcf_msek = round(fcf / 1e6, 1) if isinstance(fcf, (int, float)) else None
@@ -487,6 +493,8 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
     return {
         "ticker": ticker,
         "market_cap_msek": market_cap_msek,
+        "pe_ratio": round(float(pe_val), 1) if isinstance(pe_val, (int, float)) else None,
+        "pe_source": pe_source,
         "forward_pe": round(float(forward_pe), 1) if isinstance(forward_pe, (int, float)) else None,
         "ev_ebitda": round(float(ev_ebitda), 1) if isinstance(ev_ebitda, (int, float)) else None,
         "free_cashflow_msek": fcf_msek,
@@ -531,13 +539,14 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str]:
         score += 1
         reasons.append(f"stigande {weeks_inc} körningar i rad")
 
-    fpe = row.get("forward_pe")
-    if isinstance(fpe, (int, float)) and fpe > 22:
+    pe = row.get("pe_ratio")
+    pe_src = row.get("pe_source") or "P/E"
+    if isinstance(pe, (int, float)) and 22 < pe < 100:
         score += 1
-        reasons.append(f"P/E {fpe:.1f}")
+        reasons.append(f"P/E {pe_src} {pe:.1f}")
 
     ev_eb = row.get("ev_ebitda")
-    if isinstance(ev_eb, (int, float)) and ev_eb > 15:
+    if isinstance(ev_eb, (int, float)) and 15 < ev_eb < 100:
         score += 1
         reasons.append(f"EV/EBITDA {ev_eb:.1f}")
 
