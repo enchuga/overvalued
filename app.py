@@ -66,31 +66,39 @@ with tab1:
         late_count = int(df["late_stage"].fillna(False).sum()) if "late_stage" in df.columns else 0
         col4.metric("Sen fas (≤ -22%)", late_count)
 
-        filter_col1, filter_col2 = st.columns([2, 1])
-        statuses = (
-            ["Alla"] + sorted(df["status"].dropna().unique().tolist())
-            if "status" in df.columns
-            else ["Alla"]
-        )
-        default_status_idx = statuses.index("🟢 Stark kandidat") if "🟢 Stark kandidat" in statuses else 0
-        selected_status = filter_col1.selectbox(
-            "Filtrera på status",
-            statuses,
-            index=default_status_idx,
-        )
-        hide_late = filter_col2.checkbox("Dölj sen-fas-kandidater", value=False)
-
-        view = df.copy()
-        if selected_status != "Alla" and "status" in view.columns:
-            view = view[view["status"] == selected_status]
-        if hide_late and "late_stage" in view.columns:
-            view = view[~view["late_stage"].fillna(False)]
-
         status_order = {
             "🟢 Stark kandidat": 0,
             "🟡 Bevaka – invänta trendbrott": 1,
             "🟠 Sen fas – nedsida delvis prisad": 2,
         }
+
+        filter_col1, filter_col2 = st.columns([3, 1])
+        available_statuses = (
+            sorted(
+                df["status"].dropna().unique().tolist(),
+                key=lambda s: (status_order.get(s, 9), s),
+            )
+            if "status" in df.columns
+            else []
+        )
+        default_statuses = [
+            s
+            for s in ["🟢 Stark kandidat", "🟡 Bevaka – invänta trendbrott"]
+            if s in available_statuses
+        ]
+        selected_statuses = filter_col1.multiselect(
+            "Filtrera på status (lämna tomt för alla)",
+            options=available_statuses,
+            default=default_statuses,
+        )
+        hide_late = filter_col2.checkbox("Dölj sen-fas-kandidater", value=False)
+
+        view = df.copy()
+        if selected_statuses and "status" in view.columns:
+            view = view[view["status"].isin(selected_statuses)]
+        if hide_late and "late_stage" in view.columns:
+            view = view[~view["late_stage"].fillna(False)]
+
         if "status" in view.columns:
             view["_status_rank"] = view["status"].map(lambda s: status_order.get(s, 9))
             sort_cols = ["_status_rank"]
