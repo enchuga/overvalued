@@ -47,6 +47,23 @@ def build_yahoo_url(ticker) -> str | None:
     return f"https://finance.yahoo.com/quote/{quote(sym)}"
 
 
+def status_to_dot(status) -> str:
+    if pd.isna(status):
+        return "⚪"
+    s = str(status)
+    for dot in ("🟢", "🟡", "🟠", "🔴", "⚪"):
+        if dot in s:
+            return dot
+    low = s.lower()
+    if "stark" in low:
+        return "🟢"
+    if "bevaka" in low:
+        return "🟡"
+    if "sen fas" in low:
+        return "🟠"
+    return "⚪"
+
+
 def _fmt_num(val, fmt: str) -> str | None:
     num = pd.to_numeric(val, errors="coerce")
     if pd.isna(num):
@@ -69,7 +86,6 @@ def build_company_narrative(chosen: pd.Series) -> str:
 
     parts: list[str] = []
 
-    # 1. Övergripande klassificering & blankning
     lead = f"**{issuer}**"
     if status:
         lead += f" är klassificerat som **{status}**"
@@ -87,7 +103,6 @@ def build_company_narrative(chosen: pd.Series) -> str:
         lead += f" {short_sent}"
     parts.append(lead)
 
-    # 2. Momentum
     mom_bits: list[str] = []
     if d1w_txt:
         mom_bits.append(f"**{d1w_txt} pp** senaste veckan")
@@ -99,7 +114,6 @@ def build_company_narrative(chosen: pd.Series) -> str:
     if mom_bits:
         parts.append("Momentum: " + ", ".join(mom_bits) + ".")
 
-    # 3. Värdering, storlek och balansräkning
     pe_txt = _fmt_num(chosen.get("pe_ratio"), ".1f")
     pe_src = str(chosen.get("pe_source", "")).strip()
     ev_txt = _fmt_num(chosen.get("ev_ebitda"), ".1f")
@@ -122,7 +136,6 @@ def build_company_narrative(chosen: pd.Series) -> str:
     if fund_bits:
         parts.append("Fundamenta och värdering visar " + ", ".join(fund_bits) + ".")
 
-    # 4. Tekniskt läge
     pct_high_txt = _fmt_num(chosen.get("pct_from_52w_high"), ".1f")
     below_ma50 = bool(chosen.get("below_ma50", False)) if pd.notna(chosen.get("below_ma50")) else False
     late_stage = bool(chosen.get("late_stage", False)) if pd.notna(chosen.get("late_stage")) else False
@@ -135,7 +148,6 @@ def build_company_narrative(chosen: pd.Series) -> str:
         tech_bits.append("och är markerat som **sen fas**")
     parts.append("Tekniskt " + ", ".join(tech_bits) + ".")
 
-    # 5. Kort skälrad från skannern
     reasons_txt = chosen.get("reasons", "")
     if pd.notna(reasons_txt) and str(reasons_txt).strip():
         parts.append(f"*Signalnotering:* {str(reasons_txt).strip()}")
@@ -282,7 +294,7 @@ with tab1:
                 [
                     ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
                     ("Yahoo", "Direktlänk till bolagets ticker på Yahoo Finance."),
-                    ("Status", "Sammanfattande bedömning utifrån poäng, MA50 och sen-fas-regeln."),
+                    ("Status", "🟢 Stark kandidat · 🟡 Bevaka · 🟠 Sen fas · 🔴/⚪ Övrigt."),
                     ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
                     ("FI-ändring", "NY, UPP, NER eller KVAR jämfört med föregående körning i historiken."),
                     ("Blankning %", "Aggregerad kort nettoposition i procent av aktiekapitalet."),
@@ -324,6 +336,7 @@ with tab1:
             view = view.sort_values(sort_cols, ascending=sort_asc, kind="mergesort").drop(
                 columns=["_status_rank"]
             )
+            view["status_dot"] = view["status"].map(status_to_dot)
 
         if "ticker" in view.columns:
             view["yahoo_url"] = view["ticker"].apply(build_yahoo_url)
@@ -347,7 +360,7 @@ with tab1:
             for c in [
                 "issuer",
                 "yahoo_url",
-                "status",
+                "status_dot",
                 "score",
                 "fi_change",
                 "short_pct",
@@ -375,7 +388,11 @@ with tab1:
                 display_text="YF ↗",
                 width=70,
             ),
-            "status": st.column_config.TextColumn("Status", width=230),
+            "status_dot": st.column_config.TextColumn(
+                "Status",
+                help="🟢 Stark kandidat · 🟡 Bevaka · 🟠 Sen fas · 🔴/⚪ Övrigt",
+                width=70,
+            ),
             "score": st.column_config.NumberColumn("Poäng", format="%d", width=75),
             "fi_change": st.column_config.TextColumn(
                 "FI-ändring",
