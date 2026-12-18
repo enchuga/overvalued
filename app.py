@@ -3,6 +3,7 @@ from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
+import yfinance as yf
 
 RANKING_FILE = "ranking.csv"
 HISTORY_FILE = "history.csv"
@@ -43,6 +44,27 @@ def build_yahoo_url(ticker) -> str | None:
     if not sym:
         return None
     return f"https://finance.yahoo.com/quote/{quote(sym)}"
+
+
+@st.cache_data(ttl=3600)
+def load_1y_price_history(ticker: str) -> pd.DataFrame:
+    sym = str(ticker).strip()
+    if not sym:
+        return pd.DataFrame()
+    try:
+        hist = yf.Ticker(sym).history(period="1y", timeout=15)
+        if hist is None or hist.empty or "Close" not in hist.columns:
+            return pd.DataFrame()
+        closes = hist["Close"].dropna()
+        if closes.empty:
+            return pd.DataFrame()
+        out = pd.DataFrame({"Kurs": closes})
+        if len(out) >= 50:
+            out["MA50"] = out["Kurs"].rolling(50).mean()
+        out.index = pd.to_datetime(out.index).tz_localize(None)
+        return out
+    except Exception:
+        return pd.DataFrame()
 
 
 ranking_df = load_csv(RANKING_FILE)
@@ -104,6 +126,48 @@ with tab1:
             default=default_statuses,
         )
         hide_late = filter_col2.checkbox("Dölj sen-fas-kandidater", value=False)
+
+        with st.expander("ℹ️ Förklaring av statusar, poäng och kolumner", expanded=False):
+            st.markdown(
+                """
+### Statusar & filterregler
+* **🟢 Stark kandidat:** Poäng **≥ 4**, kursen ligger **under MA50** och bolaget är **inte** i sen fas.
+* **🟡 Bevaka – invänta trendbrott:** Klarar tröskeln (**≥ 3 poäng**), men saknar kombinationen av ≥ 4 poäng och kurs under MA50.
+* **🟠 Sen fas – nedsida delvis prisad:** Ligger **≤ -22 %** från 52-veckorshögsta (överstyr grön status och ger **-1 poäng**).
+* **Utsållade i skannern:** Börsvärde `< 500 MSEK`, `< -35 %` från 52-veckorshögsta eller `< 3 poäng`.
+
+### Poäng i korthet
+* **Blankning:** ≥ 5 % (+2), 1,5–4,99 % (+1)
+* **Momentum:** +0,25 pp/1v (+1), +0,50 pp/4v (+1), ≥ 2 ökningar i rad (+1)
+* **Värdering & balans:** P/E 22–100 (+1), EV/EBITDA 15–100 (+1), negativt FCF (+1), nettoskuld/EBITDA > 3,0x (+1)
+* **Teknik & sen fas:** Under MA50 (+1), sen fas ≤ -22 % (-1)
+                """
+            )
+
+            col_desc = pd.DataFrame(
+                [
+                    ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
+                    ("Yahoo", "Direktlänk till bolagets ticker på Yahoo Finance."),
+                    ("Status", "Sammanfattande bedömning utifrån poäng, MA50 och sen-fas-regeln."),
+                    ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
+                    ("FI-ändring", "NY, UPP, NER eller KVAR jämfört med föregående körning i historiken."),
+                    ("Blankning %", "Aggregerad kort nettoposition i procent av aktiekapitalet."),
+                    ("Föreg. %", "Senast kända blankningsgrad i historiken före aktuell körning."),
+                    ("Förändring 1v (pp)", "Förändring i procentenheter mot närmaste mätning ~5–10 dagar bakåt (annars föregående)."),
+                    ("Förändring 4v (pp)", "Förändring i procentenheter över cirka fyra veckor."),
+                    ("Ökningar i rad", "Antal på varandra följande körningar där blankningen stigit."),
+                    ("P/E", "Primärt rullande 12 månader (TTM), annars framåtblickande (FWD)."),
+                    ("EV/EBITDA", "Enterprise Value dividerat med EBITDA från Yahoo Finance."),
+                    ("Börsvärde (MSEK)", "Marknadsvärde i miljoner kronor (krav ≥ 500 MSEK)."),
+                    ("FCF (MSEK)", "Fritt kassaflöde i miljoner kronor; negativt FCF ger +1 poäng."),
+                    ("Nettoskuld/EBITDA", "Skuldsättningsmått; > 3,0x ger +1 poäng."),
+                    ("Från 52v-högsta %", "Avstånd i procent från högsta stängningskurs senaste året."),
+                    ("Under MA50", "Markerad om senaste kurs ligger under 50-dagars glidande medelvärde."),
+                    ("Sen fas", "Markerad vid ≤ -22 % från 52-veckorshögsta."),
+                ],
+                columns=["Kolumn", "Betydelse"],
+            )
+            st.dataframe(col_desc, use_container_width=True, hide_index=True)
 
         view = df.copy()
         if selected_statuses and "status" in view.columns:
@@ -223,47 +287,17 @@ with tab1:
             if yahoo_url:
                 st.link_button(f"Öppna {chosen['issuer']} på Yahoo Finance", yahoo_url)
 
-        with st.expander("ℹ️ Förklaring av statusar, poäng och kolumner", expanded=False):
-            st.markdown(
-                """
-### Statusar & filterregler
-* **🟢 Stark kandidat:** Poäng **≥ 4**, kursen ligger **under MA50** och bolaget är **inte** i sen fas.
-* **🟡 Bevaka – invänta trendbrott:** Klarar tröskeln (**≥ 3 poäng**), men saknar kombinationen av ≥ 4 poäng och kurs under MA50.
-* **🟠 Sen fas – nedsida delvis prisad:** Ligger **≤ -22 %** från 52-veckorshögsta (överstyr grön status och ger **-1 poäng**).
-* **Utsållade i skannern:** Börsvärde `< 500 MSEK`, `< -35 %` från 52-veckorshögsta eller `< 3 poäng`.
-
-### Poäng i korthet
-* **Blankning:** ≥ 5 % (+2), 1,5–4,99 % (+1)
-* **Momentum:** +0,25 pp/1v (+1), +0,50 pp/4v (+1), ≥ 2 ökningar i rad (+1)
-* **Värdering & balans:** P/E 22–100 (+1), EV/EBITDA 15–100 (+1), negativt FCF (+1), nettoskuld/EBITDA > 3,0x (+1)
-* **Teknik & sen fas:** Under MA50 (+1), sen fas ≤ -22 % (-1)
-                """
-            )
-
-            col_desc = pd.DataFrame(
-                [
-                    ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
-                    ("Yahoo", "Direktlänk till bolagets ticker på Yahoo Finance."),
-                    ("Status", "Sammanfattande bedömning utifrån poäng, MA50 och sen-fas-regeln."),
-                    ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
-                    ("FI-ändring", "NY, UPP, NER eller KVAR jämfört med föregående körning i historiken."),
-                    ("Blankning %", "Aggregerad kort nettoposition i procent av aktiekapitalet."),
-                    ("Föreg. %", "Senast kända blankningsgrad i historiken före aktuell körning."),
-                    ("Förändring 1v (pp)", "Förändring i procentenheter mot närmaste mätning ~5–10 dagar bakåt (annars föregående)."),
-                    ("Förändring 4v (pp)", "Förändring i procentenheter över cirka fyra veckor."),
-                    ("Ökningar i rad", "Antal på varandra följande körningar där blankningen stigit."),
-                    ("P/E", "Primärt rullande 12 månader (TTM), annars framåtblickande (FWD)."),
-                    ("EV/EBITDA", "Enterprise Value dividerat med EBITDA från Yahoo Finance."),
-                    ("Börsvärde (MSEK)", "Marknadsvärde i miljoner kronor (krav ≥ 500 MSEK)."),
-                    ("FCF (MSEK)", "Fritt kassaflöde i miljoner kronor; negativt FCF ger +1 poäng."),
-                    ("Nettoskuld/EBITDA", "Skuldsättningsmått; > 3,0x ger +1 poäng."),
-                    ("Från 52v-högsta %", "Avstånd i procent från högsta stängningskurs senaste året."),
-                    ("Under MA50", "Markerad om senaste kurs ligger under 50-dagars glidande medelvärde."),
-                    ("Sen fas", "Markerad vid ≤ -22 % från 52-veckorshögsta."),
-                ],
-                columns=["Kolumn", "Betydelse"],
-            )
-            st.dataframe(col_desc, use_container_width=True, hide_index=True)
+            if pd.notna(ticker_txt) and str(ticker_txt).strip():
+                st.markdown(f"**1-års kursutveckling ({str(ticker_txt).strip()})**")
+                price_hist = load_1y_price_history(str(ticker_txt).strip())
+                if price_hist.empty:
+                    st.caption("Kunde inte hämta 1-årshistorik från Yahoo Finance.")
+                else:
+                    first_close = float(price_hist["Kurs"].iloc[0])
+                    last_close = float(price_hist["Kurs"].iloc[-1])
+                    ret_1y = ((last_close - first_close) / first_close) * 100.0 if first_close else 0.0
+                    st.caption(f"Avkastning 1 år: **{ret_1y:+.1f} %** · Senaste: **{last_close:.2f}**")
+                    st.line_chart(price_hist, height=260)
 
 with tab2:
     st.subheader("Veckans AI-rapport")
