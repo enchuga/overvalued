@@ -113,15 +113,27 @@ def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
             continue
 
         header_idx = None
-        for r_idx in range(min(15, len(raw_df))):
-            row_vals = [str(v).strip().lower() for v in raw_df.iloc[r_idx].tolist()]
+        for r_idx in range(min(40, len(raw_df))):
+            row_vals = [str(v).strip().lower() for v in raw_df.iloc[r_idx].tolist() if pd.notna(v)]
             has_issuer = any(
-                ("emittent" in v or "namn" in v or "bolag" in v or "utgivare" in v or "issuer" in v)
+                (
+                    "emittent" in v
+                    or "namn" in v
+                    or "bolag" in v
+                    or "utgivare" in v
+                    or "issuer" in v
+                )
                 and "lei" not in v
                 for v in row_vals
             )
             has_short = any(
-                ("blankning" in v or "summa" in v or "short" in v or "%" in v)
+                (
+                    "blankning" in v
+                    or "summa" in v
+                    or "short" in v
+                    or "position" in v
+                    or "%" in v
+                )
                 for v in row_vals
             )
             if has_issuer and has_short:
@@ -131,7 +143,7 @@ def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
         if header_idx is None:
             print(
                 f"ODS-blad '{sheet_name}': hittade ingen rubrikrad. "
-                f"Första raderna: {raw_df.head(3).values.tolist()}",
+                f"Första raderna: {raw_df.head(8).values.tolist()}",
                 flush=True,
             )
             continue
@@ -156,7 +168,13 @@ def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
                 and "lei" not in low
             ):
                 target = "issuer"
-            elif "blankning" in low or "summa" in low or "short" in low or "%" in low:
+            elif (
+                "blankning" in low
+                or "summa" in low
+                or "short" in low
+                or "position" in low
+                or "%" in low
+            ):
                 target = "short_pct"
 
             if target and target not in used_targets:
