@@ -6,6 +6,7 @@ import streamlit as st
 RANKING_FILE = "ranking.csv"
 HISTORY_FILE = "history.csv"
 REPORT_FILE = "report.md"
+CHANGES_FILE = "changes.csv"
 
 st.set_page_config(
     page_title="Blankningsagent – Sverige (FI)",
@@ -36,6 +37,7 @@ def load_report(path: str) -> str:
 
 ranking_df = load_csv(RANKING_FILE)
 history_df = load_csv(HISTORY_FILE)
+changes_df = load_csv(CHANGES_FILE)
 
 tab1, tab2, tab3, tab4, tab5 = st.tabs(
     [
@@ -135,7 +137,9 @@ with tab1:
                 "reasons",
                 "ticker",
                 "score",
+                "fi_change",
                 "short_pct",
+                "prev_short_pct",
                 "delta_1w",
                 "delta_4w",
                 "weeks_increasing",
@@ -157,7 +161,13 @@ with tab1:
             "reasons": st.column_config.TextColumn("Skäl", width=520),
             "ticker": st.column_config.TextColumn("Ticker", width=95),
             "score": st.column_config.NumberColumn("Poäng", format="%d", width=75),
+            "fi_change": st.column_config.TextColumn(
+                "FI-ändring",
+                help="NY, UPP, NER eller KVAR sedan förra körning",
+                width=105,
+            ),
             "short_pct": st.column_config.NumberColumn("Blankning %", format="%.2f"),
+            "prev_short_pct": st.column_config.NumberColumn("Föreg. %", format="%.2f", width=95),
             "delta_1w": st.column_config.NumberColumn("Förändring 1v (pp)", format="%+.2f"),
             "delta_4w": st.column_config.NumberColumn("Förändring 4v (pp)", format="%+.2f"),
             "weeks_increasing": st.column_config.NumberColumn("Ökningar i rad", format="%d"),
@@ -212,8 +222,10 @@ with tab1:
                     ("Skäl", "Kompakt sammanfattning av de signaler som triggade poäng/status."),
                     ("Ticker", "Yahoo Finance-symbol som används för nyckeltal och kursdata."),
                     ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
+                    ("FI-ändring", "NY, UPP, NER eller KVAR jämfört med föregående körning i historiken."),
                     ("Blankning %", "Aggregerad kort nettoposition i procent av aktiekapitalet."),
-                    ("Förändring 1v (pp)", "Förändring i procentenheter jämfört med föregående mätning/vecka."),
+                    ("Föreg. %", "Senast kända blankningsgrad i historiken före aktuell körning."),
+                    ("Förändring 1v (pp)", "Förändring i procentenheter mot närmaste mätning ~5–10 dagar bakåt (annars föregående)."),
                     ("Förändring 4v (pp)", "Förändring i procentenheter över cirka fyra veckor."),
                     ("Ökningar i rad", "Antal på varandra följande körningar där blankningen stigit."),
                     ("P/E", "Primärt rullande 12 månader (TTM), annars framåtblickande (FWD)."),
@@ -234,15 +246,48 @@ with tab2:
     st.markdown(load_report(REPORT_FILE))
 
 with tab3:
-    st.subheader("Största förändringar")
-    if ranking_df.empty or "delta_1w" not in ranking_df.columns:
-        st.info("Ingen förändringsdata tillgänglig.")
+    st.subheader("Största förändringar (vecka till vecka)")
+    src = changes_df if not changes_df.empty else ranking_df
+    if src.empty or "issuer" not in src.columns:
+        st.info("Ingen förändringsdata tillgänglig ännu.")
     else:
-        chg = ranking_df.copy()
-        chg["delta_1w"] = pd.to_numeric(chg["delta_1w"], errors="coerce")
-        chg = chg.sort_values("delta_1w", ascending=False).head(20)
-        cols = [c for c in ["issuer", "ticker", "short_pct", "delta_1w", "delta_4w", "status"] if c in chg.columns]
-        st.dataframe(chg[cols], use_container_width=True, hide_index=True, height=560)
+        chg = src.copy()
+        if "fi_change" in chg.columns:
+            opts = ["NY", "UPP", "NER", "UT", "KVAR"]
+            avail = [o for o in opts if o in chg["fi_change"].dropna().unique().tolist()]
+            selected_chg = st.multiselect(
+                "Filtrera FI-förändring",
+                options=avail,
+                default=[o for o in ["NY", "UPP", "NER", "UT"] if o in avail],
+            )
+            if selected_chg:
+                chg = chg[chg["fi_change"].isin(selected_chg)]
+
+        if "delta_1w" in chg.columns:
+            chg["delta_1w"] = pd.to_numeric(chg["delta_1w"], errors="coerce")
+            chg["_abs_d"] = chg["delta_1w"].abs()
+            sort_by = ["_abs_d"]
+            sort_asc = [False]
+            if "short_pct" in chg.columns:
+                sort_by.append("short_pct")
+                sort_asc.append(False)
+            chg = chg.sort_values(sort_by, ascending=sort_asc).drop(columns=["_abs_d"])
+
+        cols = [
+            c
+            for c in [
+                "issuer",
+                "fi_change",
+                "short_pct",
+                "prev_short_pct",
+                "delta_1w",
+                "delta_4w",
+                "prev_date",
+                "status",
+            ]
+            if c in chg.columns
+        ]
+        st.dataframe(chg.head(40)[cols], use_container_width=True, hide_index=True, height=580)
 
 with tab4:
     st.subheader("Bolagsgraf över tid")
