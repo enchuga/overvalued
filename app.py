@@ -176,4 +176,232 @@ with tab1:
 
 ### Poäng i korthet
 * **Blankning:** ≥ 5 % (+2), 1,5–4,99 % (+1)
-* **Momentum:** +0,25 pp/1v (+
+* **Momentum:** +0,25 pp/1v (+1), +0,50 pp/4v (+1), ≥ 2 ökningar i rad (+1)
+* **Värdering & balans:** P/E 22–100 (+1), EV/EBITDA 15–100 (+1), negativt FCF (+1), nettoskuld/EBITDA > 3,0x (+1)
+* **Teknik & sen fas:** Under MA50 (+1), sen fas ≤ -22 % (-1)
+                """
+            )
+
+            col_desc = pd.DataFrame(
+                [
+                    ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
+                    ("Yahoo", "Direktlänk till bolagets ticker på Yahoo Finance."),
+                    ("Status", "Sammanfattande bedömning utifrån poäng, MA50 och sen-fas-regeln."),
+                    ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
+                    ("FI-ändring", "NY, UPP, NER eller KVAR jämfört med föregående körning i historiken."),
+                    ("Blankning %", "Aggregerad kort nettoposition i procent av aktiekapitalet."),
+                    ("Föreg. %", "Senast kända blankningsgrad i historiken före aktuell körning."),
+                    ("Förändring 1v (pp)", "Förändring i procentenheter mot närmaste mätning ~5–10 dagar bakåt (annars föregående)."),
+                    ("Förändring 4v (pp)", "Förändring i procentenheter över cirka fyra veckor."),
+                    ("Ökningar i rad", "Antal på varandra följande körningar där blankningen stigit."),
+                    ("P/E", "Primärt rullande 12 månader (TTM), annars framåtblickande (FWD)."),
+                    ("EV/EBITDA", "Enterprise Value dividerat med EBITDA från Yahoo Finance."),
+                    ("Börsvärde (MSEK)", "Marknadsvärde i miljoner kronor (krav ≥ 500 MSEK)."),
+                    ("FCF (MSEK)", "Fritt kassaflöde i miljoner kronor; negativt FCF ger +1 poäng."),
+                    ("Nettoskuld/EBITDA", "Skuldsättningsmått; > 3,0x ger +1 poäng."),
+                    ("Från 52v-högsta %", "Avstånd i procent från högsta stängningskurs senaste året."),
+                    ("Under MA50", "Markerad om senaste kurs ligger under 50-dagars glidande medelvärde."),
+                    ("Sen fas", "Markerad vid ≤ -22 % från 52-veckorshögsta."),
+                ],
+                columns=["Kolumn", "Betydelse"],
+            )
+            st.dataframe(col_desc, use_container_width=True, hide_index=True)
+
+        view = df.copy()
+        if selected_statuses and "status" in view.columns:
+            view = view[view["status"].isin(selected_statuses)]
+        if hide_late and "late_stage" in view.columns:
+            view = view[~view["late_stage"].fillna(False)]
+
+        if "status" in view.columns:
+            view["_status_rank"] = view["status"].map(lambda s: status_order.get(s, 9))
+            sort_cols = ["_status_rank"]
+            sort_asc = [True]
+            if "score" in view.columns:
+                view["score"] = pd.to_numeric(view["score"], errors="coerce")
+                sort_cols.append("score")
+                sort_asc.append(False)
+            if "short_pct" in view.columns:
+                view["short_pct"] = pd.to_numeric(view["short_pct"], errors="coerce")
+                sort_cols.append("short_pct")
+                sort_asc.append(False)
+            view = view.sort_values(sort_cols, ascending=sort_asc, kind="mergesort").drop(
+                columns=["_status_rank"]
+            )
+
+        if "ticker" in view.columns:
+            view["yahoo_url"] = view["ticker"].apply(build_yahoo_url)
+        else:
+            view["yahoo_url"] = None
+
+        if "pe_ratio" in view.columns and "pe_source" in view.columns:
+            view["pe_display"] = view.apply(
+                lambda r: f"{r['pe_ratio']:.1f} ({r['pe_source']})"
+                if pd.notna(r["pe_ratio"]) and pd.notna(r["pe_source"])
+                else (f"{r['pe_ratio']:.1f}" if pd.notna(r["pe_ratio"]) else "–"),
+                axis=1,
+            )
+        elif "pe_ratio" in view.columns:
+            view["pe_display"] = view["pe_ratio"]
+        elif "forward_pe" in view.columns:
+            view["pe_display"] = view["forward_pe"]
+
+        ordered_cols = [
+            c
+            for c in [
+                "issuer",
+                "yahoo_url",
+                "status",
+                "score",
+                "fi_change",
+                "short_pct",
+                "prev_short_pct",
+                "delta_1w",
+                "delta_4w",
+                "weeks_increasing",
+                "pe_display",
+                "ev_ebitda",
+                "market_cap_msek",
+                "free_cashflow_msek",
+                "net_debt_to_ebitda",
+                "pct_from_52w_high",
+                "below_ma50",
+                "late_stage",
+            ]
+            if c in view.columns
+        ]
+
+        column_config = {
+            "issuer": st.column_config.TextColumn("Bolag", width=250),
+            "yahoo_url": st.column_config.LinkColumn(
+                "Yahoo",
+                help="Öppna tickern på Yahoo Finance",
+                display_text="YF ↗",
+                width=70,
+            ),
+            "status": st.column_config.TextColumn("Status", width=230),
+            "score": st.column_config.NumberColumn("Poäng", format="%d", width=75),
+            "fi_change": st.column_config.TextColumn(
+                "FI-ändring",
+                help="NY, UPP, NER eller KVAR sedan förra körning",
+                width=105,
+            ),
+            "short_pct": st.column_config.NumberColumn("Blankning %", format="%.2f"),
+            "prev_short_pct": st.column_config.NumberColumn("Föreg. %", format="%.2f", width=95),
+            "delta_1w": st.column_config.NumberColumn("Förändring 1v (pp)", format="%+.2f"),
+            "delta_4w": st.column_config.NumberColumn("Förändring 4v (pp)", format="%+.2f"),
+            "weeks_increasing": st.column_config.NumberColumn("Ökningar i rad", format="%d"),
+            "pe_display": st.column_config.TextColumn("P/E", help="Primärt TTM, annars FWD"),
+            "ev_ebitda": st.column_config.NumberColumn("EV/EBITDA", format="%.1f"),
+            "market_cap_msek": st.column_config.NumberColumn("Börsvärde (MSEK)", format="%.0f"),
+            "free_cashflow_msek": st.column_config.NumberColumn("FCF (MSEK)", format="%.0f"),
+            "net_debt_to_ebitda": st.column_config.NumberColumn("Nettoskuld/EBITDA", format="%.2f"),
+            "pct_from_52w_high": st.column_config.NumberColumn("Från 52v-högsta %", format="%.1f"),
+            "below_ma50": st.column_config.CheckboxColumn("Under MA50"),
+            "late_stage": st.column_config.CheckboxColumn("Sen fas", help="≤ -22% från 52v-högsta"),
+        }
+
+        st.dataframe(
+            view[ordered_cols],
+            use_container_width=True,
+            hide_index=True,
+            height=680,
+            column_config=column_config,
+        )
+
+        if not view.empty and "issuer" in view.columns:
+            selected_row_issuer = st.selectbox(
+                "Läs fullständigt skäl för valt bolag",
+                view["issuer"].dropna().tolist(),
+            )
+            chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
+            ticker_txt = chosen.get("ticker", "")
+            ticker_part = f" ({ticker_txt})" if pd.notna(ticker_txt) and str(ticker_txt).strip() else ""
+            st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}")
+            reasons_txt = chosen.get("reasons", "")
+            st.write(reasons_txt if pd.notna(reasons_txt) and str(reasons_txt).strip() else "Inget skäl angivet.")
+
+            yahoo_url = build_yahoo_url(ticker_txt)
+            if yahoo_url:
+                st.link_button(f"Öppna {chosen['issuer']} på Yahoo Finance", yahoo_url)
+
+            if pd.notna(ticker_txt) and str(ticker_txt).strip():
+                sym_txt = str(ticker_txt).strip()
+                price_hist = load_1y_price_history(sym_txt)
+                chart_col, _ = st.columns([1, 1])
+                with chart_col:
+                    st.markdown(f"**1-års kursutveckling ({sym_txt})**")
+                    if price_hist.empty:
+                        st.caption("Kunde inte hämta 1-årshistorik från Yahoo Finance.")
+                    else:
+                        first_close = float(price_hist["Kurs"].iloc[0])
+                        last_close = float(price_hist["Kurs"].iloc[-1])
+                        ret_1y = ((last_close - first_close) / first_close) * 100.0 if first_close else 0.0
+                        st.caption(f"Avkastning 1 år: **{ret_1y:+.1f} %** · Senaste: **{last_close:.2f}**")
+                        st.altair_chart(build_1y_chart(price_hist, height=520), use_container_width=True)
+
+with tab2:
+    st.subheader("Veckans AI-rapport")
+    st.markdown(load_report(REPORT_FILE))
+
+with tab3:
+    st.subheader("Största förändringar (vecka till vecka)")
+    src = changes_df if not changes_df.empty else ranking_df
+    if src.empty or "issuer" not in src.columns:
+        st.info("Ingen förändringsdata tillgänglig ännu.")
+    else:
+        chg = src.copy()
+        if "fi_change" in chg.columns:
+            opts = ["NY", "UPP", "NER", "UT", "KVAR"]
+            avail = [o for o in opts if o in chg["fi_change"].dropna().unique().tolist()]
+            selected_chg = st.multiselect(
+                "Filtrera FI-förändring",
+                options=avail,
+                default=[o for o in ["NY", "UPP", "NER", "UT"] if o in avail],
+            )
+            if selected_chg:
+                chg = chg[chg["fi_change"].isin(selected_chg)]
+
+        if "delta_1w" in chg.columns:
+            chg["delta_1w"] = pd.to_numeric(chg["delta_1w"], errors="coerce")
+            chg["_abs_d"] = chg["delta_1w"].abs()
+            sort_by = ["_abs_d"]
+            sort_asc = [False]
+            if "short_pct" in chg.columns:
+                sort_by.append("short_pct")
+                sort_asc.append(False)
+            chg = chg.sort_values(sort_by, ascending=sort_asc).drop(columns=["_abs_d"])
+
+        cols = [
+            c
+            for c in [
+                "issuer",
+                "fi_change",
+                "short_pct",
+                "prev_short_pct",
+                "delta_1w",
+                "delta_4w",
+                "prev_date",
+                "status",
+            ]
+            if c in chg.columns
+        ]
+        st.dataframe(chg.head(40)[cols], use_container_width=True, hide_index=True, height=580)
+
+with tab4:
+    st.subheader("Bolagsgraf över tid")
+    if history_df.empty or not {"run_date", "issuer", "short_pct"}.issubset(history_df.columns):
+        st.info("Ingen historik tillgänglig i history.csv.")
+    else:
+        issuers = sorted(history_df["issuer"].dropna().unique().tolist())
+        selected_issuer = st.selectbox("Välj bolag", issuers)
+        sub = history_df[history_df["issuer"] == selected_issuer].sort_values("run_date")
+        chart_df = sub.set_index("run_date")[["short_pct"]]
+        st.line_chart(chart_df, height=420)
+
+with tab5:
+    st.subheader("Rådata (ranking.csv)")
+    if ranking_df.empty:
+        st.info("Ingen rådata tillgänglig.")
+    else:
+        st.dataframe(ranking_df, use_container_width=True, hide_index
