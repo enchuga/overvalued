@@ -12,12 +12,12 @@ REPORT_FILE = "report.md"
 CHANGES_FILE = "changes.csv"
 
 st.set_page_config(
-    page_title="Blankningsagent – Sverige (FI)",
+    page_title="Overvalued",
     page_icon="📉",
     layout="wide",
 )
 
-st.title("📉 Blankningsagent – Sverige (FI)")
+st.title("📉 Overvalued")
 st.caption("Övervakning av aggregerade blankningspositioner från Finansinspektionen")
 
 
