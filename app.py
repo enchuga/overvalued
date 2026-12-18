@@ -543,7 +543,37 @@ with tab3:
             ]
             if c in chg.columns
         ]
-        st.dataframe(chg.head(40)[cols], use_container_width=True, hide_index=True, height=580)
+
+        changes_column_config = {
+            "issuer": st.column_config.TextColumn("Bolag", width=250),
+            "fi_change": st.column_config.TextColumn(
+                "FI-ändring",
+                help="NY, UPP, NER, UT eller KVAR sedan föregående körning",
+                width=105,
+            ),
+            "short_pct": st.column_config.NumberColumn("Blankning %", format="%.2f"),
+            "prev_short_pct": st.column_config.NumberColumn("Föreg. %", format="%.2f", width=95),
+            "delta_1w": st.column_config.NumberColumn(
+                "Förändring 1v (pp)",
+                help="Förändring i procentenheter mot närmaste mätning ~1 vecka bakåt",
+                format="%+.2f",
+            ),
+            "delta_4w": st.column_config.NumberColumn(
+                "Förändring 4v (pp)",
+                help="Förändring i procentenheter över cirka 4 veckor",
+                format="%+.2f",
+            ),
+            "prev_date": st.column_config.TextColumn("Föreg. datum", width=115),
+            "status": st.column_config.TextColumn("Status", width=240),
+        }
+
+        st.dataframe(
+            chg.head(40)[cols],
+            use_container_width=True,
+            hide_index=True,
+            height=580,
+            column_config=changes_column_config,
+        )
 
 with tab4:
     st.subheader("Bolagsgraf över tid")
