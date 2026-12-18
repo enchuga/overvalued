@@ -17,6 +17,28 @@ st.set_page_config(
     layout="wide",
 )
 
+st.markdown(
+    """
+    <style>
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 1.5rem;
+        }
+        .stTabs [data-baseweb="tab"] {
+            font-size: 1.15rem;
+            font-weight: 600;
+            padding-top: 0.65rem;
+            padding-bottom: 0.65rem;
+        }
+        h3 {
+            font-size: 1.85rem !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.01em;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.title("📉 Overvalued")
 st.caption("Övervakning av aggregerade blankningspositioner från Finansinspektionen")
 
