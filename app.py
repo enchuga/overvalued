@@ -45,19 +45,6 @@ def build_yahoo_url(ticker) -> str | None:
     return f"https://finance.yahoo.com/quote/{quote(sym)}"
 
 
-def build_company_link(issuer, ticker) -> str | None:
-    if pd.isna(issuer):
-        return None
-    name = str(issuer).strip()
-    if not name:
-        return None
-    safe_name = name.replace("[", "(").replace("]", ")")
-    url = build_yahoo_url(ticker)
-    if not url:
-        return safe_name
-    return f"[{safe_name}]({url})"
-
-
 ranking_df = load_csv(RANKING_FILE)
 history_df = load_csv(HISTORY_FILE)
 changes_df = load_csv(CHANGES_FILE)
@@ -140,14 +127,10 @@ with tab1:
                 columns=["_status_rank"]
             )
 
-        if "issuer" in view.columns:
-            tickers = view["ticker"] if "ticker" in view.columns else pd.Series([None] * len(view), index=view.index)
-            view["company_link"] = [
-                build_company_link(issuer, ticker)
-                for issuer, ticker in zip(view["issuer"], tickers)
-            ]
+        if "ticker" in view.columns:
+            view["yahoo_url"] = view["ticker"].apply(build_yahoo_url)
         else:
-            view["company_link"] = None
+            view["yahoo_url"] = None
 
         if "pe_ratio" in view.columns and "pe_source" in view.columns:
             view["pe_display"] = view.apply(
@@ -164,7 +147,8 @@ with tab1:
         ordered_cols = [
             c
             for c in [
-                "company_link",
+                "issuer",
+                "yahoo_url",
                 "status",
                 "score",
                 "fi_change",
@@ -186,10 +170,12 @@ with tab1:
         ]
 
         column_config = {
-            "company_link": st.column_config.LinkColumn(
-                "Bolag",
-                help="Klicka på bolagsnamnet för att öppna sidan på Yahoo Finance",
-                width=260,
+            "issuer": st.column_config.TextColumn("Bolag", width=250),
+            "yahoo_url": st.column_config.LinkColumn(
+                "Yahoo",
+                help="Öppna tickern på Yahoo Finance",
+                display_text="YF ↗",
+                width=70,
             ),
             "status": st.column_config.TextColumn("Status", width=230),
             "score": st.column_config.NumberColumn("Poäng", format="%d", width=75),
@@ -256,7 +242,8 @@ with tab1:
 
             col_desc = pd.DataFrame(
                 [
-                    ("Bolag", "Bolagsnamn som länk till rätt sida på Yahoo Finance."),
+                    ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
+                    ("Yahoo", "Direktlänk till bolagets ticker på Yahoo Finance."),
                     ("Status", "Sammanfattande bedömning utifrån poäng, MA50 och sen-fas-regeln."),
                     ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
                     ("FI-ändring", "NY, UPP, NER eller KVAR jämfört med föregående körning i historiken."),
