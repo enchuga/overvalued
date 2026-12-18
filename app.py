@@ -322,8 +322,6 @@ with tab1:
             st.write(reasons_txt if pd.notna(reasons_txt) and str(reasons_txt).strip() else "Inget skäl angivet.")
 
             yahoo_url = build_yahoo_url(ticker_txt)
-            if yahoo_url:
-                st.link_button(f"Öppna {chosen['issuer']} på Yahoo Finance", yahoo_url)
 
             if pd.notna(ticker_txt) and str(ticker_txt).strip():
                 sym_txt = str(ticker_txt).strip()
@@ -339,6 +337,10 @@ with tab1:
                         ret_1y = ((last_close - first_close) / first_close) * 100.0 if first_close else 0.0
                         st.caption(f"Avkastning 1 år: **{ret_1y:+.1f} %** · Senaste: **{last_close:.2f}**")
                         st.altair_chart(build_1y_chart(price_hist, height=520), use_container_width=True)
+                    if yahoo_url:
+                        st.link_button(f"Öppna {chosen['issuer']} på Yahoo Finance", yahoo_url)
+            elif yahoo_url:
+                st.link_button(f"Öppna {chosen['issuer']} på Yahoo Finance", yahoo_url)
 
 with tab2:
     st.subheader("Veckans AI-rapport")
