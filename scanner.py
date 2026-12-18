@@ -507,7 +507,7 @@ def fetch_yahoo_metrics(ticker: str) -> dict:
 
 
 def score_and_filter(row: dict) -> tuple[bool, int, str, str, str, bool]:
-    """Fångar mellanstora bolag (>= 500 MSEK) med sen-fas-markering och poängjustering."""
+    """Fångar mellanstora bolag (>= 500 MSEK) med sen-fas-markering och kompakta skäl."""
     mc = row.get("market_cap_msek")
     pct_high = row.get("pct_from_52w_high")
 
@@ -528,26 +528,26 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str, bool]:
 
     if short_pct >= 5.0:
         score += 2
-        reasons.append(f"hög blankning ({short_pct:.2f}%)")
+        reasons.append(f"blank {short_pct:.2f}%")
     elif short_pct >= 1.5:
         score += 1
-        reasons.append(f"blankning ({short_pct:.2f}%)")
+        reasons.append(f"blank {short_pct:.2f}%")
 
     if delta_1w >= 0.25:
         score += 1
-        reasons.append(f"+{delta_1w:.2f} pp senaste veckan")
+        reasons.append(f"{delta_1w:+.2f}pp 1v")
     if delta_4w >= 0.50:
         score += 1
-        reasons.append(f"+{delta_4w:.2f} pp på 4 veckor")
+        reasons.append(f"{delta_4w:+.2f}pp 4v")
     if weeks_inc >= 2:
         score += 1
-        reasons.append(f"stigande {weeks_inc} körningar i rad")
+        reasons.append(f"upp {weeks_inc}x")
 
     pe = row.get("pe_ratio")
     pe_src = row.get("pe_source") or "P/E"
     if isinstance(pe, (int, float)) and 22 < pe < 100:
         score += 1
-        reasons.append(f"P/E {pe_src} {pe:.1f}")
+        reasons.append(f"P/E {pe:.1f} {pe_src}")
 
     ev_eb = row.get("ev_ebitda")
     if isinstance(ev_eb, (int, float)) and 15 < ev_eb < 100:
@@ -557,24 +557,24 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str, bool]:
     fcf = row.get("free_cashflow_msek")
     if isinstance(fcf, (int, float)) and fcf < 0:
         score += 1
-        reasons.append(f"negativt FCF ({fcf:.0f} MSEK)")
+        reasons.append(f"FCF {fcf:.0f}M")
 
     nd_eb = row.get("net_debt_to_ebitda")
     if isinstance(nd_eb, (int, float)) and nd_eb > 3.0:
         score += 1
-        reasons.append(f"nettoskuld/EBITDA {nd_eb:.1f}x")
+        reasons.append(f"ND/EBITDA {nd_eb:.1f}x")
 
     below_ma50 = bool(row.get("below_ma50", False))
     if below_ma50:
         score += 1
-        reasons.append("under MA50")
+        reasons.append("<MA50")
 
     if late_stage:
         score -= 1
-        reasons.append(f"sen fas ({pct_high:.1f}% från 52v-högsta)")
+        reasons.append(f"sen fas ({pct_high:.0f}%)")
 
     if score < 3:
-        return False, score, "⚪ Under tröskel", ", ".join(reasons), "score_under_3", late_stage
+        return False, score, "⚪ Under tröskel", " · ".join(reasons), "score_under_3", late_stage
 
     if late_stage:
         status = "🟠 Sen fas – nedsida delvis prisad"
@@ -583,7 +583,7 @@ def score_and_filter(row: dict) -> tuple[bool, int, str, str, str, bool]:
     else:
         status = "🟡 Bevaka – invänta trendbrott"
 
-    return True, score, status, ", ".join(reasons), "passed", late_stage
+    return True, score, status, " · ".join(reasons), "passed", late_stage
 
 
 def generate_ai_report(candidates_df: pd.DataFrame, total_fi: int, matched_count: int, run_date: str) -> str:
@@ -674,15 +674,15 @@ def main() -> None:
     if candidates_df.empty:
         pd.DataFrame(
             columns=[
-                "status",
                 "issuer",
+                "status",
+                "reasons",
                 "ticker",
                 "score",
                 "short_pct",
                 "delta_1w",
                 "delta_4w",
                 "late_stage",
-                "reasons",
             ]
         ).to_csv(RANKING_FILE, index=False)
     else:
