@@ -1,32 +1,24 @@
-**Veckorapport: Blankningsläget i svenska aktier**
-*Datum: 2026-12-18*
+**Veckorapport: Blankningsläget i svenska aktier (per 2026-12-18)**
 
-**Marknadsöversikt**
-* **Registrerade FI-positioner:** 331
+* **Totalt antal FI-positioner:** 331
 * **Matchade bolag:** 225
-* **Identifierade kandidater:** 90
+* **Kandidater identifierade:** 66
 
 ---
 
-### Aktuella kandidater (urval)
+### **Marknadsöversikt och noterbara förändringar**
+Statistiken visar på ett brett spektrum av korta positioner på den svenska marknaden. Bland de bolag som uppvisar högst blankningsnivåer och särskilda fundamentala eller tekniska mönster märks följande:
 
-Följande bolag utmärker sig utifrån blankningsnivåer samt grundläggande värderings- och balansräkningsmått:
+* **JM AB:** Toppar listan över kraftigast ökning med en uppgång i blankningen på **+10,18 procentenheter** den senaste veckan till totalt **11,30%**. Bolaget belastas av ett negativt fritt kassaflöde (-2 762 MSEK) och en hög nettoskuld i förhållande till EBITDA.
+* **Aktiebolaget SKF:** Uppvisar en markant ökning på **+7,11 procentenheter** under veckan till **7,90%**, samtidigt som aktien handlas under sitt 50-dagars glidande medelvärde (MA50).
+* **Cibus Real Estate AB:** Innehåller denandelstmässigt högsta blankningen bland de presenterade bolagen på **11,91%**, dock med oförändrade nivåer sedan föregående vecka.
+* **Mips AB:** Fortsätter att ha en hög blankningsnivå om **9,53%** utan förändring i veckan.
 
-* **BioGaia AB (BIOG-B.ST)** – Blankning: 49,0% | P/E: 27,9 | Under MA50 *(Stark kandidat)*
-* **Pandox Aktiebolag (PNDX-B.ST)** – Blankning: 49,0% | EV/EBITDA: 17,5 | Nettoskuld/EBITDA: 10,5x *(Bevaka)*
-* **Asmodee Group AB (ASMDEE-B.ST)** – Blankning: 45,0% | P/E: 155,5 | Under MA50 *(Stark kandidat)*
-* **Attendo AB (publ) (ATT.ST)** – Blankning: 38,0% | P/E: 34,5 | Nettoskuld/EBITDA: 6,7x *(Bevaka)*
-* **Stora Enso ser. R (STE-R.ST)** – Blankning: 27,0% | EV/EBITDA: 110,0 | Under MA50 *(Stark kandidat)*
-* **AddLife AB (ALIF-B.ST)** – Blankning: 19,0% | P/E: 59,4 | Nettoskuld/EBITDA: 3,0x *(Bevaka)*
-* **Epiroc Aktiebolag (EPI-A.ST)** – Blankning: 19,0% | P/E: 27,9 | Under MA50 *(Stark kandidat)*
-* **Indutrade Aktiebolag (INDT.ST)** – Blankning: 17,0% | P/E: 29,6 | Under MA50 *(Stark kandidat)*
-* **Cibus Real Estate AB (CIBUS.ST)** – Blankning: 11,9% | P/E: 144,9 | Nettoskuld/EBITDA: 10,5x *(Bevaka)*
-* **ABB Ltd (ABB.ST)** – Blankning: 11,0% | P/E: 31,8 | Under MA50 *(Stark kandidat)*
-* **Svenska Cellulosa SCA (SCA-B.ST)** – Blankning: 8,2% | EV/EBITDA: 27,9 | Under MA50 *(Stark kandidat)*
-* **Alfa Laval AB (ALFA.ST)** – Blankning: 8,0% | P/E: 24,2 | Under MA50 *(Stark kandidat)*
-* **Castellum Aktiebolag (CAST.ST)** – Blankning: 7,3% | Negativt FCF | Nettoskuld/EBITDA: 8,5x *(Bevaka)*
-* **RaySearch Laboratories (RAY-B.ST)** – Blankning: 7,1% | P/E: 24,1 | Under MA50 *(Stark kandidat)*
-* **Troax Group AB (TROAX.ST)** – Blankning: 2,0% | P/E: 213,3 | Under MA50 *(Stark kandidat)*
+### **Kandidatöversikt (urval)**
+Följande bolag utmärker sig i screeningdata baserat på värdering, kassaflöde, skuldsättning och teknisk trend:
 
----
-*Rapporten utgör endast statistisk sammanställning och är inte finansiell rådgivning.*
+* **Högsta blankningsnivåer (> 7%):** Cibus Real Estate (11,91%), JM AB (11,30%), Mips AB (9,53%), New Wave Group (8,18%), SCA (8,16%), SKF (7,90%), Beijer Ref (7,59%), Castellum (7,49%) och RaySearch Laboratories (7,12%).
+* **Starka kandidater (tekniskt svaga / under MA50):** Bland annat SKF, SCA, RaySearch, NIBE, New Wave Group, NOTE, Plejd och Troax Group.
+* **Bevakningsobjekt (avvaktar trendbrott):** Bolag med höga korta positioner men som ännu inte brutit tekniskt under MA50 inkluderar JM, Cibus, Castellum, Mips, Beijer Ref, Dynavox och Hufvudstaden.
+
+*Rapporten utgör endast statistisk sammanställning och är ej att betrakta som finansiell rådgivning.*
