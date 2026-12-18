@@ -134,8 +134,6 @@ with tab1:
             for c in [
                 "issuer",
                 "status",
-                "reasons",
-                "ticker",
                 "score",
                 "fi_change",
                 "short_pct",
@@ -156,10 +154,8 @@ with tab1:
         ]
 
         column_config = {
-            "issuer": st.column_config.TextColumn("Bolag", width=230),
-            "status": st.column_config.TextColumn("Status", width=210),
-            "reasons": st.column_config.TextColumn("Skäl", width=520),
-            "ticker": st.column_config.TextColumn("Ticker", width=95),
+            "issuer": st.column_config.TextColumn("Bolag", width=250),
+            "status": st.column_config.TextColumn("Status", width=230),
             "score": st.column_config.NumberColumn("Poäng", format="%d", width=75),
             "fi_change": st.column_config.TextColumn(
                 "FI-ändring",
@@ -189,14 +185,17 @@ with tab1:
             column_config=column_config,
         )
 
-        if not view.empty and "issuer" in view.columns and "reasons" in view.columns:
+        if not view.empty and "issuer" in view.columns:
             selected_row_issuer = st.selectbox(
                 "Läs fullständigt skäl för valt bolag",
                 view["issuer"].dropna().tolist(),
             )
             chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
-            st.caption(f"**{chosen['issuer']} ({chosen.get('ticker', '')})** – {chosen.get('status', '')}")
-            st.write(chosen["reasons"])
+            ticker_txt = chosen.get("ticker", "")
+            ticker_part = f" ({ticker_txt})" if pd.notna(ticker_txt) and str(ticker_txt).strip() else ""
+            st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}")
+            reasons_txt = chosen.get("reasons", "")
+            st.write(reasons_txt if pd.notna(reasons_txt) and str(reasons_txt).strip() else "Inget skäl angivet.")
 
         with st.expander("ℹ️ Förklaring av statusar, poäng och kolumner", expanded=False):
             st.markdown(
@@ -219,8 +218,6 @@ with tab1:
                 [
                     ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
                     ("Status", "Sammanfattande bedömning utifrån poäng, MA50 och sen-fas-regeln."),
-                    ("Skäl", "Kompakt sammanfattning av de signaler som triggade poäng/status."),
-                    ("Ticker", "Yahoo Finance-symbol som används för nyckeltal och kursdata."),
                     ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
                     ("FI-ändring", "NY, UPP, NER eller KVAR jämfört med föregående körning i historiken."),
                     ("Blankning %", "Aggregerad kort nettoposition i procent av aktiekapitalet."),
