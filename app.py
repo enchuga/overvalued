@@ -1,4 +1,5 @@
 import os
+from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
@@ -33,6 +34,15 @@ def load_report(path: str) -> str:
         return "Ingen rapport hittades ännu."
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
+
+
+def build_yahoo_url(ticker) -> str | None:
+    if pd.isna(ticker):
+        return None
+    sym = str(ticker).strip()
+    if not sym:
+        return None
+    return f"https://finance.yahoo.com/quote/{quote(sym)}"
 
 
 ranking_df = load_csv(RANKING_FILE)
@@ -117,6 +127,11 @@ with tab1:
                 columns=["_status_rank"]
             )
 
+        if "ticker" in view.columns:
+            view["yahoo_url"] = view["ticker"].apply(build_yahoo_url)
+        else:
+            view["yahoo_url"] = None
+
         if "pe_ratio" in view.columns and "pe_source" in view.columns:
             view["pe_display"] = view.apply(
                 lambda r: f"{r['pe_ratio']:.1f} ({r['pe_source']})"
@@ -132,7 +147,7 @@ with tab1:
         ordered_cols = [
             c
             for c in [
-                "issuer",
+                "yahoo_url",
                 "status",
                 "score",
                 "fi_change",
@@ -154,7 +169,12 @@ with tab1:
         ]
 
         column_config = {
-            "issuer": st.column_config.TextColumn("Bolag", width=250),
+            "yahoo_url": st.column_config.LinkColumn(
+                "Bolag",
+                help="Klicka för att öppna tickern på Yahoo Finance",
+                display_text=r"https://finance\.yahoo\.com/quote/([^/?]+)",
+                width=220,
+            ),
             "status": st.column_config.TextColumn("Status", width=230),
             "score": st.column_config.NumberColumn("Poäng", format="%d", width=75),
             "fi_change": st.column_config.TextColumn(
@@ -188,118 +208,3 @@ with tab1:
         if not view.empty and "issuer" in view.columns:
             selected_row_issuer = st.selectbox(
                 "Läs fullständigt skäl för valt bolag",
-                view["issuer"].dropna().tolist(),
-            )
-            chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
-            ticker_txt = chosen.get("ticker", "")
-            ticker_part = f" ({ticker_txt})" if pd.notna(ticker_txt) and str(ticker_txt).strip() else ""
-            st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}")
-            reasons_txt = chosen.get("reasons", "")
-            st.write(reasons_txt if pd.notna(reasons_txt) and str(reasons_txt).strip() else "Inget skäl angivet.")
-
-        with st.expander("ℹ️ Förklaring av statusar, poäng och kolumner", expanded=False):
-            st.markdown(
-                """
-### Statusar & filterregler
-* **🟢 Stark kandidat:** Poäng **≥ 4**, kursen ligger **under MA50** och bolaget är **inte** i sen fas.
-* **🟡 Bevaka – invänta trendbrott:** Klarar tröskeln (**≥ 3 poäng**), men saknar kombinationen av ≥ 4 poäng och kurs under MA50.
-* **🟠 Sen fas – nedsida delvis prisad:** Ligger **≤ -22 %** från 52-veckorshögsta (överstyr grön status och ger **-1 poäng**).
-* **Utsållade i skannern:** Börsvärde `< 500 MSEK`, `< -35 %` från 52-veckorshögsta eller `< 3 poäng`.
-
-### Poäng i korthet
-* **Blankning:** ≥ 5 % (+2), 1,5–4,99 % (+1)
-* **Momentum:** +0,25 pp/1v (+1), +0,50 pp/4v (+1), ≥ 2 ökningar i rad (+1)
-* **Värdering & balans:** P/E 22–100 (+1), EV/EBITDA 15–100 (+1), negativt FCF (+1), nettoskuld/EBITDA > 3,0x (+1)
-* **Teknik & sen fas:** Under MA50 (+1), sen fas ≤ -22 % (-1)
-                """
-            )
-
-            col_desc = pd.DataFrame(
-                [
-                    ("Bolag", "Emittent/bolagsnamn från Finansinspektionens blankningsregister."),
-                    ("Status", "Sammanfattande bedömning utifrån poäng, MA50 och sen-fas-regeln."),
-                    ("Poäng", "Samlad signalpoäng efter eventuellt avdrag för sen fas."),
-                    ("FI-ändring", "NY, UPP, NER eller KVAR jämfört med föregående körning i historiken."),
-                    ("Blankning %", "Aggregerad kort nettoposition i procent av aktiekapitalet."),
-                    ("Föreg. %", "Senast kända blankningsgrad i historiken före aktuell körning."),
-                    ("Förändring 1v (pp)", "Förändring i procentenheter mot närmaste mätning ~5–10 dagar bakåt (annars föregående)."),
-                    ("Förändring 4v (pp)", "Förändring i procentenheter över cirka fyra veckor."),
-                    ("Ökningar i rad", "Antal på varandra följande körningar där blankningen stigit."),
-                    ("P/E", "Primärt rullande 12 månader (TTM), annars framåtblickande (FWD)."),
-                    ("EV/EBITDA", "Enterprise Value dividerat med EBITDA från Yahoo Finance."),
-                    ("Börsvärde (MSEK)", "Marknadsvärde i miljoner kronor (krav ≥ 500 MSEK)."),
-                    ("FCF (MSEK)", "Fritt kassaflöde i miljoner kronor; negativt FCF ger +1 poäng."),
-                    ("Nettoskuld/EBITDA", "Skuldsättningsmått; > 3,0x ger +1 poäng."),
-                    ("Från 52v-högsta %", "Avstånd i procent från högsta stängningskurs senaste året."),
-                    ("Under MA50", "Markerad om senaste kurs ligger under 50-dagars glidande medelvärde."),
-                    ("Sen fas", "Markerad vid ≤ -22 % från 52-veckorshögsta."),
-                ],
-                columns=["Kolumn", "Betydelse"],
-            )
-            st.dataframe(col_desc, use_container_width=True, hide_index=True)
-
-with tab2:
-    st.subheader("Veckans AI-rapport")
-    st.markdown(load_report(REPORT_FILE))
-
-with tab3:
-    st.subheader("Största förändringar (vecka till vecka)")
-    src = changes_df if not changes_df.empty else ranking_df
-    if src.empty or "issuer" not in src.columns:
-        st.info("Ingen förändringsdata tillgänglig ännu.")
-    else:
-        chg = src.copy()
-        if "fi_change" in chg.columns:
-            opts = ["NY", "UPP", "NER", "UT", "KVAR"]
-            avail = [o for o in opts if o in chg["fi_change"].dropna().unique().tolist()]
-            selected_chg = st.multiselect(
-                "Filtrera FI-förändring",
-                options=avail,
-                default=[o for o in ["NY", "UPP", "NER", "UT"] if o in avail],
-            )
-            if selected_chg:
-                chg = chg[chg["fi_change"].isin(selected_chg)]
-
-        if "delta_1w" in chg.columns:
-            chg["delta_1w"] = pd.to_numeric(chg["delta_1w"], errors="coerce")
-            chg["_abs_d"] = chg["delta_1w"].abs()
-            sort_by = ["_abs_d"]
-            sort_asc = [False]
-            if "short_pct" in chg.columns:
-                sort_by.append("short_pct")
-                sort_asc.append(False)
-            chg = chg.sort_values(sort_by, ascending=sort_asc).drop(columns=["_abs_d"])
-
-        cols = [
-            c
-            for c in [
-                "issuer",
-                "fi_change",
-                "short_pct",
-                "prev_short_pct",
-                "delta_1w",
-                "delta_4w",
-                "prev_date",
-                "status",
-            ]
-            if c in chg.columns
-        ]
-        st.dataframe(chg.head(40)[cols], use_container_width=True, hide_index=True, height=580)
-
-with tab4:
-    st.subheader("Bolagsgraf över tid")
-    if history_df.empty or not {"run_date", "issuer", "short_pct"}.issubset(history_df.columns):
-        st.info("Ingen historik tillgänglig i history.csv.")
-    else:
-        issuers = sorted(history_df["issuer"].dropna().unique().tolist())
-        selected_issuer = st.selectbox("Välj bolag", issuers)
-        sub = history_df[history_df["issuer"] == selected_issuer].sort_values("run_date")
-        chart_df = sub.set_index("run_date")[["short_pct"]]
-        st.line_chart(chart_df, height=420)
-
-with tab5:
-    st.subheader("Rådata (ranking.csv)")
-    if ranking_df.empty:
-        st.info("Ingen rådata tillgänglig.")
-    else:
-        st.dataframe(ranking_df, use_container_width=True, hide_index=True, height=620)
