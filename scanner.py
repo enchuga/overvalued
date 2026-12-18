@@ -101,19 +101,44 @@ def _find_ods_urls(html: str, base_url: str) -> list[str]:
 
 
 def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
-    """Läser blankningspositioner från en .ods-fil i minnet."""
+    """Läser blankningspositioner från en .ods-fil i minnet och hittar rubrikrad automatiskt."""
     try:
-        sheets = pd.read_excel(BytesIO(content), sheet_name=None, engine="odf")
+        sheets = pd.read_excel(BytesIO(content), sheet_name=None, engine="odf", header=None)
     except Exception as e:
         print(f"Kunde inte läsa .ods-fil med odfpy: {e}", flush=True)
         return pd.DataFrame(columns=["issuer", "short_pct"])
 
-    for sheet_name, df in sheets.items():
-        if df is None or df.empty or len(df.columns) < 2:
+    for sheet_name, raw_df in sheets.items():
+        if raw_df is None or raw_df.empty:
             continue
 
-        work = df.copy()
-        work.columns = [str(c).strip() for c in work.columns]
+        header_idx = None
+        for r_idx in range(min(15, len(raw_df))):
+            row_vals = [str(v).strip().lower() for v in raw_df.iloc[r_idx].tolist()]
+            has_issuer = any(
+                ("emittent" in v or "namn" in v or "bolag" in v or "utgivare" in v or "issuer" in v)
+                and "lei" not in v
+                for v in row_vals
+            )
+            has_short = any(
+                ("blankning" in v or "summa" in v or "short" in v or "%" in v)
+                for v in row_vals
+            )
+            if has_issuer and has_short:
+                header_idx = r_idx
+                break
+
+        if header_idx is None:
+            print(
+                f"ODS-blad '{sheet_name}': hittade ingen rubrikrad. "
+                f"Första raderna: {raw_df.head(3).values.tolist()}",
+                flush=True,
+            )
+            continue
+
+        headers = [str(c).strip() for c in raw_df.iloc[header_idx].tolist()]
+        work = raw_df.iloc[header_idx + 1 :].copy()
+        work.columns = headers
 
         col_map = {}
         used_targets = set()
@@ -123,15 +148,15 @@ def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
             if (
                 (
                     "emittent" in low
-                    or "issuer" in low
                     or "namn" in low
-                    or "utgivare" in low
                     or "bolag" in low
+                    or "utgivare" in low
+                    or "issuer" in low
                 )
                 and "lei" not in low
             ):
                 target = "issuer"
-            elif "blankning" in low or "short" in low or "position" in low or "andel" in low or "%" in low:
+            elif "blankning" in low or "summa" in low or "short" in low or "%" in low:
                 target = "short_pct"
 
             if target and target not in used_targets:
@@ -140,6 +165,10 @@ def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
 
         work = work.rename(columns=col_map)
         if not {"issuer", "short_pct"}.issubset(work.columns):
+            print(
+                f"ODS-blad '{sheet_name}': saknar matchande kolumner efter mappning ({list(work.columns)}).",
+                flush=True,
+            )
             continue
 
         if isinstance(work["issuer"], pd.DataFrame):
@@ -153,7 +182,10 @@ def _parse_ods_bytes(content: bytes) -> pd.DataFrame:
         work = work[work["issuer"] != ""]
         if not work.empty:
             grouped = work.groupby("issuer", as_index=False)["short_pct"].max()
-            print(f"Läste {len(grouped)} bolag från .ods-blad '{sheet_name}'.", flush=True)
+            print(
+                f"Läste {len(grouped)} bolag från .ods-blad '{sheet_name}' (header rad {header_idx}).",
+                flush=True,
+            )
             return grouped[["issuer", "short_pct"]]
 
     return pd.DataFrame(columns=["issuer", "short_pct"])
