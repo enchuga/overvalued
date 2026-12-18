@@ -423,17 +423,17 @@ with tab1:
         )
 
         if not view.empty and "issuer" in view.columns:
-            selected_row_issuer = st.selectbox(
-                "Läs fullständigt skäl för valt bolag",
-                view["issuer"].dropna().tolist(),
-            )
-            chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
-            ticker_txt = chosen.get("ticker", "")
-            ticker_part = f" ({ticker_txt})" if pd.notna(ticker_txt) and str(ticker_txt).strip() else ""
-            yahoo_url = build_yahoo_url(ticker_txt)
-
             detail_col, _ = st.columns([1, 1])
             with detail_col:
+                selected_row_issuer = st.selectbox(
+                    "Läs fullständigt skäl för valt bolag",
+                    view["issuer"].dropna().tolist(),
+                )
+                chosen = view[view["issuer"] == selected_row_issuer].iloc[0]
+                ticker_txt = chosen.get("ticker", "")
+                ticker_part = f" ({ticker_txt})" if pd.notna(ticker_txt) and str(ticker_txt).strip() else ""
+                yahoo_url = build_yahoo_url(ticker_txt)
+
                 st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}")
                 st.markdown(build_company_narrative(chosen))
 
