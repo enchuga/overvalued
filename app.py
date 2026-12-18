@@ -47,6 +47,102 @@ def build_yahoo_url(ticker) -> str | None:
     return f"https://finance.yahoo.com/quote/{quote(sym)}"
 
 
+def _fmt_num(val, fmt: str) -> str | None:
+    num = pd.to_numeric(val, errors="coerce")
+    if pd.isna(num):
+        return None
+    return format(float(num), fmt)
+
+
+def build_company_narrative(chosen: pd.Series) -> str:
+    """Bygger en kort löptext som sammanfattar alla mätpunkter för valt bolag."""
+    issuer = str(chosen.get("issuer", "Bolaget")).strip()
+    status = str(chosen.get("status", "")).strip()
+    score_txt = _fmt_num(chosen.get("score"), ".0f")
+    short_txt = _fmt_num(chosen.get("short_pct"), ".2f")
+    prev_short_txt = _fmt_num(chosen.get("prev_short_pct"), ".2f")
+    prev_date = chosen.get("prev_date")
+    fi_change = str(chosen.get("fi_change", "")).strip()
+    d1w_txt = _fmt_num(chosen.get("delta_1w"), "+.2f")
+    d4w_txt = _fmt_num(chosen.get("delta_4w"), "+.2f")
+    streak_num = pd.to_numeric(chosen.get("weeks_increasing"), errors="coerce")
+
+    parts: list[str] = []
+
+    # 1. Övergripande klassificering & blankning
+    lead = f"**{issuer}**"
+    if status:
+        lead += f" är klassificerat som **{status}**"
+    if score_txt:
+        lead += f" med **{score_txt} poäng**"
+    lead += "."
+    if short_txt:
+        short_sent = f"Den aggregerade blankningen ligger på **{short_txt} %**"
+        if prev_short_txt:
+            date_part = f" ({str(prev_date)[:10]})" if pd.notna(prev_date) and str(prev_date).strip() else ""
+            short_sent += f", jämfört med **{prev_short_txt} %** vid föregående mätning{date_part}"
+        if fi_change:
+            short_sent += f" (**{fi_change}**)"
+        short_sent += "."
+        lead += f" {short_sent}"
+    parts.append(lead)
+
+    # 2. Momentum
+    mom_bits: list[str] = []
+    if d1w_txt:
+        mom_bits.append(f"**{d1w_txt} pp** senaste veckan")
+    if d4w_txt:
+        mom_bits.append(f"**{d4w_txt} pp** på fyra veckor")
+    if pd.notna(streak_num) and int(streak_num) > 0:
+        streak_int = int(streak_num)
+        mom_bits.append(f"**{streak_int}** ökningar i rad" if streak_int > 1 else "**1** ökning i rad")
+    if mom_bits:
+        parts.append("Momentum: " + ", ".join(mom_bits) + ".")
+
+    # 3. Värdering, storlek och balansräkning
+    pe_txt = _fmt_num(chosen.get("pe_ratio"), ".1f")
+    pe_src = str(chosen.get("pe_source", "")).strip()
+    ev_txt = _fmt_num(chosen.get("ev_ebitda"), ".1f")
+    mc_txt = _fmt_num(chosen.get("market_cap_msek"), ".0f")
+    fcf_txt = _fmt_num(chosen.get("free_cashflow_msek"), ".0f")
+    nd_txt = _fmt_num(chosen.get("net_debt_to_ebitda"), ".2f")
+
+    fund_bits: list[str] = []
+    if mc_txt:
+        fund_bits.append(f"börsvärde på ca **{mc_txt} MSEK**")
+    if pe_txt:
+        src_part = f" {pe_src}" if pe_src else ""
+        fund_bits.append(f"P/E **{pe_txt}{src_part}**")
+    if ev_txt:
+        fund_bits.append(f"EV/EBITDA **{ev_txt}**")
+    if fcf_txt:
+        fund_bits.append(f"fritt kassaflöde **{fcf_txt} MSEK**")
+    if nd_txt:
+        fund_bits.append(f"nettoskuld/EBITDA **{nd_txt}x**")
+    if fund_bits:
+        parts.append("Fundamenta och värdering visar " + ", ".join(fund_bits) + ".")
+
+    # 4. Tekniskt läge
+    pct_high_txt = _fmt_num(chosen.get("pct_from_52w_high"), ".1f")
+    below_ma50 = bool(chosen.get("below_ma50", False)) if pd.notna(chosen.get("below_ma50")) else False
+    late_stage = bool(chosen.get("late_stage", False)) if pd.notna(chosen.get("late_stage")) else False
+
+    tech_bits: list[str] = []
+    if pct_high_txt:
+        tech_bits.append(f"ligger **{pct_high_txt} %** från 52-veckorshögsta")
+    tech_bits.append("handlas **under MA50**" if below_ma50 else "handlas **över eller vid MA50**")
+    if late_stage:
+        tech_bits.append("och är markerat som **sen fas**")
+    parts.append("Tekniskt " + ", ".join(tech_bits) + ".")
+
+    # 5. Kort skälrad från skannern
+    reasons_txt = chosen.get("reasons", "")
+    if pd.notna(reasons_txt) and str(reasons_txt).strip():
+        parts.append(f"*Signalnotering:* {str(reasons_txt).strip()}")
+
+    return " ".join(parts)
+
+
 @st.cache_data(ttl=3600)
 def load_1y_price_history(ticker: str) -> pd.DataFrame:
     sym = str(ticker).strip()
@@ -318,8 +414,7 @@ with tab1:
             ticker_txt = chosen.get("ticker", "")
             ticker_part = f" ({ticker_txt})" if pd.notna(ticker_txt) and str(ticker_txt).strip() else ""
             st.caption(f"**{chosen['issuer']}{ticker_part}** – {chosen.get('status', '')}")
-            reasons_txt = chosen.get("reasons", "")
-            st.write(reasons_txt if pd.notna(reasons_txt) and str(reasons_txt).strip() else "Inget skäl angivet.")
+            st.markdown(build_company_narrative(chosen))
 
             yahoo_url = build_yahoo_url(ticker_txt)
 
