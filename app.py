@@ -1,6 +1,11 @@
 import os
+
 import pandas as pd
 import streamlit as st
+
+RANKING_FILE = "ranking.csv"
+HISTORY_FILE = "history.csv"
+REPORT_FILE = "report.md"
 
 st.set_page_config(
     page_title="Blankningsagent – Sverige (FI)",
@@ -8,126 +13,163 @@ st.set_page_config(
     layout="wide",
 )
 
-HISTORY_FILE = "history.csv"
-RANKING_FILE = "ranking.csv"
-REPORT_FILE = "report.md"
+st.title("📉 Blankningsagent – Sverige (FI)")
+st.caption("Övervakning av aggregerade blankningspositioner från Finansinspektionen")
 
 
-def load_csv_safe(path: str) -> pd.DataFrame:
-    """Läser en CSV-fil säkert och returnerar en tom DataFrame om filen saknas eller är tom."""
+@st.cache_data(ttl=60)
+def load_csv(path: str) -> pd.DataFrame:
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         return pd.DataFrame()
     try:
         return pd.read_csv(path)
-    except pd.errors.EmptyDataError:
+    except Exception:
         return pd.DataFrame()
 
 
-def compute_changes(hist_df: pd.DataFrame) -> pd.DataFrame:
-    """Beräknar senaste blankningsnivå samt förändring över 1 och 4 veckor från historiken."""
-    if hist_df.empty or not {"run_date", "issuer", "short_pct"}.issubset(hist_df.columns):
-        return pd.DataFrame()
-
-    df = hist_df.copy()
-    df["short_pct"] = pd.to_numeric(df["short_pct"], errors="coerce")
-    df = df.dropna(subset=["issuer", "short_pct"]).sort_values(["issuer", "run_date"])
-
-    rows = []
-    for issuer, grp in df.groupby("issuer"):
-        vals = grp["short_pct"].tolist()
-        curr = vals[-1]
-        delta_1w = round(curr - vals[-2], 2) if len(vals) >= 2 else 0.0
-        delta_4w = round(curr - vals[-5], 2) if len(vals) >= 5 else round(curr - vals[0], 2)
-        rows.append({
-            "issuer": issuer,
-            "latest_date": grp["run_date"].iloc[-1],
-            "short_pct": round(curr, 2),
-            "delta_1w": delta_1w,
-            "delta_4w": delta_4w,
-        })
-
-    return pd.DataFrame(rows)
+def load_report(path: str) -> str:
+    if not os.path.exists(path):
+        return "Ingen rapport hittades ännu."
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
 
 
-rank_df = load_csv_safe(RANKING_FILE)
-hist_df = load_csv_safe(HISTORY_FILE)
+ranking_df = load_csv(RANKING_FILE)
+history_df = load_csv(HISTORY_FILE)
 
-st.title("📉 Blankningsagent – Sverige (FI)")
-st.caption("Övervakning av aggregerade blankningspositioner från Finansinspektionen")
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    [
+        "Rankade kandidater",
+        "Veckans AI-rapport",
+        "Största förändringar",
+        "Bolagsgraf över tid",
+        "Rådata",
+    ]
+)
 
-tab_ranking, tab_report, tab_changes, tab_chart = st.tabs([
-    "Rankade kandidater",
-    "Veckans AI-rapport",
-    "Största förändringar",
-    "Bolagsgraf över tid",
-])
-
-with tab_ranking:
+with tab1:
     st.subheader("Rankade kandidater denna vecka")
-    if rank_df.empty:
-        st.info(
-            "Inga kandidater passerade filtret vid senaste körningen (`ranking.csv` är tom). "
-            "Kolla gärna **Veckans AI-rapport**, **Största förändringar** eller **Bolagsgraf över tid**."
-        )
+
+    if ranking_df.empty:
+        st.info("Inga kandidater i ranking.csv ännu.")
     else:
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Antal kandidater", len(rank_df))
-        if "short_pct" in rank_df.columns:
-            c2.metric("Högsta blankning", f"{pd.to_numeric(rank_df['short_pct'], errors='coerce').max():.2f} %")
-        if "score" in rank_df.columns:
-            c3.metric("Högsta poäng", int(pd.to_numeric(rank_df["score"], errors="coerce").max()))
+        df = ranking_df.copy()
+        if "late_stage" not in df.columns and "pct_from_52w_high" in df.columns:
+            df["late_stage"] = pd.to_numeric(df["pct_from_52w_high"], errors="coerce") <= -22.0
 
-        st.dataframe(rank_df, use_container_width=True, hide_index=True)
+        col1, col2, col3, col4 = st.columns(4)
+        col1.metric("Antal kandidater", len(df))
+        max_short = pd.to_numeric(df.get("short_pct"), errors="coerce").max()
+        col2.metric("Högsta blankning", f"{max_short:.2f} %" if pd.notna(max_short) else "–")
+        max_score = pd.to_numeric(df.get("score"), errors="coerce").max()
+        col3.metric("Högsta poäng", int(max_score) if pd.notna(max_score) else "–")
+        late_count = int(df["late_stage"].fillna(False).sum()) if "late_stage" in df.columns else 0
+        col4.metric("Sen fas (≤ -22%)", late_count)
 
-with tab_report:
+        filter_col1, filter_col2 = st.columns([2, 1])
+        statuses = ["Alla"] + sorted(df["status"].dropna().unique().tolist()) if "status" in df.columns else ["Alla"]
+        selected_status = filter_col1.selectbox("Filtrera på status", statuses)
+        hide_late = filter_col2.checkbox("Dölj sen-fas-kandidater", value=False)
+
+        view = df.copy()
+        if selected_status != "Alla" and "status" in view.columns:
+            view = view[view["status"] == selected_status]
+        if hide_late and "late_stage" in view.columns:
+            view = view[~view["late_stage"].fillna(False)]
+
+        if "pe_ratio" in view.columns and "pe_source" in view.columns:
+            view["pe_display"] = view.apply(
+                lambda r: f"{r['pe_ratio']:.1f} ({r['pe_source']})"
+                if pd.notna(r["pe_ratio"]) and pd.notna(r["pe_source"])
+                else (f"{r['pe_ratio']:.1f}" if pd.notna(r["pe_ratio"]) else "–"),
+                axis=1,
+            )
+        elif "pe_ratio" in view.columns:
+            view["pe_display"] = view["pe_ratio"]
+        elif "forward_pe" in view.columns:
+            view["pe_display"] = view["forward_pe"]
+
+        ordered_cols = [
+            c
+            for c in [
+                "status",
+                "issuer",
+                "ticker",
+                "score",
+                "short_pct",
+                "delta_1w",
+                "delta_4w",
+                "weeks_increasing",
+                "pe_display",
+                "ev_ebitda",
+                "market_cap_msek",
+                "free_cashflow_msek",
+                "net_debt_to_ebitda",
+                "pct_from_52w_high",
+                "below_ma50",
+                "late_stage",
+                "reasons",
+            ]
+            if c in view.columns
+        ]
+
+        column_config = {
+            "status": st.column_config.TextColumn("Status", width="medium"),
+            "issuer": st.column_config.TextColumn("Bolag", width="large"),
+            "ticker": st.column_config.TextColumn("Ticker", width="small"),
+            "score": st.column_config.NumberColumn("Poäng", format="%d"),
+            "short_pct": st.column_config.NumberColumn("Blankning %", format="%.2f"),
+            "delta_1w": st.column_config.NumberColumn("Förändring 1v (pp)", format="%+.2f"),
+            "delta_4w": st.column_config.NumberColumn("Förändring 4v (pp)", format="%+.2f"),
+            "weeks_increasing": st.column_config.NumberColumn("Ökningar i rad", format="%d"),
+            "pe_display": st.column_config.TextColumn("P/E", help="Primärt TTM, annars FWD"),
+            "ev_ebitda": st.column_config.NumberColumn("EV/EBITDA", format="%.1f"),
+            "market_cap_msek": st.column_config.NumberColumn("Börsvärde (MSEK)", format="%.0f"),
+            "free_cashflow_msek": st.column_config.NumberColumn("FCF (MSEK)", format="%.0f"),
+            "net_debt_to_ebitda": st.column_config.NumberColumn("Nettoskuld/EBITDA", format="%.2f"),
+            "pct_from_52w_high": st.column_config.NumberColumn("Från 52v-högsta %", format="%.1f"),
+            "below_ma50": st.column_config.CheckboxColumn("Under MA50"),
+            "late_stage": st.column_config.CheckboxColumn("Sen fas", help="≤ -22% från 52v-högsta"),
+            "reasons": st.column_config.TextColumn("Skäl", width="large"),
+        }
+
+        st.dataframe(
+            view[ordered_cols],
+            use_container_width=True,
+            hide_index=True,
+            height=680,
+            column_config=column_config,
+        )
+
+with tab2:
     st.subheader("Veckans AI-rapport")
-    if os.path.exists(REPORT_FILE) and os.path.getsize(REPORT_FILE) > 0:
-        with open(REPORT_FILE, "r", encoding="utf-8") as f:
-            st.markdown(f.read())
-    else:
-        st.info("Ingen rapport (`report.md`) hittades ännu.")
+    st.markdown(load_report(REPORT_FILE))
 
-with tab_changes:
-    st.subheader("Största blankningsförändringar")
-    changes_df = compute_changes(hist_df)
-    if changes_df.empty:
-        st.info("Ingen historikdata (`history.csv`) tillgänglig ännu.")
+with tab3:
+    st.subheader("Största förändringar")
+    if ranking_df.empty or "delta_1w" not in ranking_df.columns:
+        st.info("Ingen förändringsdata tillgänglig.")
     else:
-        period = st.radio(
-            "Visa förändring över",
-            options=["1 vecka (delta_1w)", "4 veckor (delta_4w)"],
-            horizontal=True,
-        )
-        sort_col = "delta_1w" if period.startswith("1") else "delta_4w"
-        sorted_df = changes_df.sort_values(by=[sort_col, "short_pct"], ascending=[False, False]).reset_index(drop=True)
-        st.dataframe(sorted_df, use_container_width=True, hide_index=True)
+        chg = ranking_df.copy()
+        chg["delta_1w"] = pd.to_numeric(chg["delta_1w"], errors="coerce")
+        chg = chg.sort_values("delta_1w", ascending=False).head(20)
+        cols = [c for c in ["issuer", "ticker", "short_pct", "delta_1w", "delta_4w", "status"] if c in chg.columns]
+        st.dataframe(chg[cols], use_container_width=True, hide_index=True, height=560)
 
-with tab_chart:
+with tab4:
     st.subheader("Bolagsgraf över tid")
-    if hist_df.empty or not {"run_date", "issuer", "short_pct"}.issubset(hist_df.columns):
-        st.info("Ingen historikdata (`history.csv`) tillgänglig ännu.")
+    if history_df.empty or not {"run_date", "issuer", "short_pct"}.issubset(history_df.columns):
+        st.info("Ingen historik tillgänglig i history.csv.")
     else:
-        clean_hist = hist_df.copy()
-        clean_hist["short_pct"] = pd.to_numeric(clean_hist["short_pct"], errors="coerce")
-        clean_hist = clean_hist.dropna(subset=["issuer", "short_pct"])
-        issuers = sorted(clean_hist["issuer"].unique().tolist())
+        issuers = sorted(history_df["issuer"].dropna().unique().tolist())
+        selected_issuer = st.selectbox("Välj bolag", issuers)
+        sub = history_df[history_df["issuer"] == selected_issuer].sort_values("run_date")
+        chart_df = sub.set_index("run_date")[["short_pct"]]
+        st.line_chart(chart_df, height=420)
 
-        selected = st.multiselect(
-            "Välj bolag att visa i grafen",
-            options=issuers,
-            default=issuers[:3] if len(issuers) >= 3 else issuers,
-        )
-
-        if selected:
-            sub = clean_hist[clean_hist["issuer"].isin(selected)].copy()
-            sub["run_date"] = pd.to_datetime(sub["run_date"])
-            pivot_df = sub.pivot_table(
-                index="run_date",
-                columns="issuer",
-                values="short_pct",
-                aggfunc="last",
-            ).sort_index()
-            st.line_chart(pivot_df)
-        else:
-            st.warning("Välj minst ett bolag för att visa grafen.")
-            
+with tab5:
+    st.subheader("Rådata (ranking.csv)")
+    if ranking_df.empty:
+        st.info("Ingen rådata tillgänglig.")
+    else:
+        st.dataframe(ranking_df, use_container_width=True, hide_index=True, height=620)
