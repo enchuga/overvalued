@@ -404,4 +404,4 @@ with tab5:
     if ranking_df.empty:
         st.info("Ingen rådata tillgänglig.")
     else:
-        st.dataframe(ranking_df, use_container_width=True, hide_index
+        st.dataframe(ranking_df, use_container_width=True, hide_index=True, height=620)
