@@ -21,6 +21,7 @@ TICKERS_FILE = "tickers.json"
 HISTORY_FILE = "history.csv"
 RANKING_FILE = "ranking.csv"
 REPORT_FILE = "report.md"
+CHANGES_FILE = "changes.csv"
 
 MODELS_FALLBACK = [
     "gemini-3.5-flash-lite",
@@ -388,20 +389,88 @@ def update_history(fi_df: pd.DataFrame, run_date: str) -> pd.DataFrame:
     return combined
 
 
-def attach_trend_metrics(fi_df: pd.DataFrame, hist_df: pd.DataFrame) -> pd.DataFrame:
-    """Beräknar delta_1w, delta_4w och weeks_increasing per bolag."""
-    if fi_df.empty:
-        return pd.DataFrame(columns=["issuer", "short_pct", "delta_1w", "delta_4w", "weeks_increasing"])
+def _parse_iso_date(val) -> datetime | None:
+    if pd.isna(val):
+        return None
+    try:
+        return datetime.strptime(str(val).strip()[:10], "%Y-%m-%d")
+    except Exception:
+        return None
 
-    trends = {}
+
+def attach_trend_metrics(
+    fi_df: pd.DataFrame,
+    hist_df: pd.DataFrame,
+    run_date: str,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Beräknar delta_1w (närmaste mätning ~5–10 dagar bakåt, annars föregående),
+    delta_4w, weeks_increasing, prev_short_pct, prev_date och fi_change (NY/UPP/NER/KVAR).
+    Returnerar även exited_df med bolag som fanns i senaste tidigare körning men saknas nu (UT).
+    """
+    empty_exited = pd.DataFrame(
+        columns=["run_date", "issuer", "short_pct", "prev_short_pct", "prev_date", "delta_1w", "fi_change"]
+    )
+    if fi_df.empty:
+        return (
+            pd.DataFrame(
+                columns=[
+                    "issuer",
+                    "short_pct",
+                    "prev_short_pct",
+                    "prev_date",
+                    "fi_change",
+                    "delta_1w",
+                    "delta_4w",
+                    "weeks_increasing",
+                ]
+            ),
+            empty_exited,
+        )
+
+    curr_dt = _parse_iso_date(run_date) or datetime.now(timezone.utc).replace(tzinfo=None)
+    trends: dict[str, dict] = {}
+    prev_run_latest: dict[str, tuple[float, str, str]] = {}
+
     if not hist_df.empty and {"issuer", "short_pct"}.issubset(hist_df.columns):
+        has_date = "run_date" in hist_df.columns
+        all_dates = (
+            sorted({str(d)[:10] for d in hist_df["run_date"].dropna() if str(d)[:10] < run_date})
+            if has_date
+            else []
+        )
+        prev_run_date = all_dates[-1] if all_dates else None
+
         for issuer, grp in hist_df.groupby("issuer"):
-            vals = _normalize_short_pct_series(grp["short_pct"]).dropna().tolist()
-            if not vals:
+            key = str(issuer).strip().lower()
+            work = grp.copy()
+            work["short_pct"] = _normalize_short_pct_series(work["short_pct"])
+            work = work.dropna(subset=["short_pct"])
+            if work.empty:
                 continue
-            curr = vals[-1]
-            delta_1w = round(curr - vals[-2], 2) if len(vals) >= 2 else 0.0
-            delta_4w = round(curr - vals[-5], 2) if len(vals) >= 5 else round(curr - vals[0], 2)
+
+            if has_date:
+                work["_dt"] = work["run_date"].map(_parse_iso_date)
+                work = work.sort_values(["run_date", "short_pct"])
+                prior = work[work["run_date"].astype(str).str[:10] < run_date]
+            else:
+                work["_dt"] = None
+                prior = work.iloc[:-1]
+
+            vals = work["short_pct"].tolist()
+            curr_val = float(vals[-1])
+
+            delta_4w = 0.0
+            if has_date and not prior.empty and prior["_dt"].notna().any():
+                target_4w = curr_dt.timestamp() - 28 * 86400
+                prior_valid = prior[prior["_dt"].notna()].copy()
+                prior_valid["_diff"] = (prior_valid["_dt"].map(lambda d: d.timestamp()) - target_4w).abs()
+                nearest_4w = prior_valid.sort_values("_diff").iloc[0]
+                delta_4w = round(curr_val - float(nearest_4w["short_pct"]), 2)
+            elif len(vals) >= 5:
+                delta_4w = round(curr_val - float(vals[-5]), 2)
+            elif len(vals) >= 2:
+                delta_4w = round(curr_val - float(vals[0]), 2)
 
             weeks_inc = 0
             for i in range(len(vals) - 1, 0, -1):
@@ -410,19 +479,78 @@ def attach_trend_metrics(fi_df: pd.DataFrame, hist_df: pd.DataFrame) -> pd.DataF
                 else:
                     break
 
-            trends[str(issuer).strip().lower()] = {
+            if prior.empty:
+                trends[key] = {
+                    "prev_short_pct": None,
+                    "prev_date": None,
+                    "fi_change": "NY",
+                    "delta_1w": 0.0,
+                    "delta_4w": delta_4w,
+                    "weeks_increasing": weeks_inc,
+                }
+                continue
+
+            last_prior = prior.iloc[-1]
+            prev_val = float(last_prior["short_pct"])
+            prev_date = str(last_prior["run_date"])[:10] if has_date else None
+
+            ref_val = prev_val
+            if has_date and prior["_dt"].notna().any():
+                prior_valid = prior[prior["_dt"].notna()].copy()
+                prior_valid["_days"] = prior_valid["_dt"].map(lambda d: (curr_dt - d).days)
+                window_1w = prior_valid[(prior_valid["_days"] >= 5) & (prior_valid["_days"] <= 10)]
+                if not window_1w.empty:
+                    window_1w["_err"] = (window_1w["_days"] - 7).abs()
+                    ref_val = float(window_1w.sort_values("_err").iloc[0]["short_pct"])
+
+            delta_1w = round(curr_val - ref_val, 2)
+            diff_prev = round(curr_val - prev_val, 2)
+            if diff_prev > 0:
+                fi_change = "UPP"
+            elif diff_prev < 0:
+                fi_change = "NER"
+            else:
+                fi_change = "KVAR"
+
+            trends[key] = {
+                "prev_short_pct": round(prev_val, 2),
+                "prev_date": prev_date,
+                "fi_change": fi_change,
                 "delta_1w": delta_1w,
                 "delta_4w": delta_4w,
                 "weeks_increasing": weeks_inc,
             }
 
+            if prev_run_date and prev_date == prev_run_date:
+                prev_run_latest[key] = (round(prev_val, 2), prev_date, str(issuer).strip())
+
+    current_keys = {str(x).strip().lower() for x in fi_df["issuer"].dropna()}
+    exited_rows = []
+    for key, (prev_val, prev_date, orig_issuer) in prev_run_latest.items():
+        if key not in current_keys:
+            exited_rows.append(
+                {
+                    "run_date": run_date,
+                    "issuer": orig_issuer,
+                    "short_pct": 0.0,
+                    "prev_short_pct": prev_val,
+                    "prev_date": prev_date,
+                    "delta_1w": round(-prev_val, 2),
+                    "fi_change": "UT",
+                }
+            )
+    exited_df = pd.DataFrame(exited_rows)
+
     out = fi_df.copy()
+    out["prev_short_pct"] = out["issuer"].str.lower().map(lambda k: trends.get(k, {}).get("prev_short_pct"))
+    out["prev_date"] = out["issuer"].str.lower().map(lambda k: trends.get(k, {}).get("prev_date"))
+    out["fi_change"] = out["issuer"].str.lower().map(lambda k: trends.get(k, {}).get("fi_change", "NY"))
     out["delta_1w"] = out["issuer"].str.lower().map(lambda k: trends.get(k, {}).get("delta_1w", 0.0))
     out["delta_4w"] = out["issuer"].str.lower().map(lambda k: trends.get(k, {}).get("delta_4w", 0.0))
     out["weeks_increasing"] = out["issuer"].str.lower().map(
         lambda k: trends.get(k, {}).get("weeks_increasing", 0)
     )
-    return out
+    return out, exited_df
 
 
 def guess_ticker(issuer: str, tickers_map: dict[str, str]) -> str | None:
@@ -631,7 +759,19 @@ def main() -> None:
     print(f"Läste {len(fi_df)} aggregerade blankningspositioner.", flush=True)
 
     hist_df = update_history(fi_df, run_date)
-    enriched_df = attach_trend_metrics(fi_df, hist_df)
+    enriched_df, exited_df = attach_trend_metrics(fi_df, hist_df, run_date)
+
+    if not enriched_df.empty:
+        changes_active = enriched_df[
+            ["issuer", "short_pct", "prev_short_pct", "prev_date", "delta_1w", "delta_4w", "fi_change"]
+        ].copy()
+        changes_active.insert(0, "run_date", run_date)
+        if not exited_df.empty:
+            exited_df["delta_4w"] = None
+            changes_all = pd.concat([changes_active, exited_df[changes_active.columns]], ignore_index=True)
+        else:
+            changes_all = changes_active
+        changes_all.to_csv(CHANGES_FILE, index=False)
 
     tickers_map = load_tickers_map()
     rows_to_check = []
@@ -662,7 +802,18 @@ def main() -> None:
             drop_reasons["yf_error"] = drop_reasons.get("yf_error", 0) + 1
             print(f"Fel vid analys av {item.get('issuer')} ({item.get('ticker')}): {e}", flush=True)
 
-    candidates.sort(key=lambda x: (x.get("score", 0), x.get("short_pct", 0.0)), reverse=True)
+    status_priority = {
+        "🟢 Stark kandidat": 0,
+        "🟡 Bevaka – invänta trendbrott": 1,
+        "🟠 Sen fas – nedsida delvis prisad": 2,
+    }
+    candidates.sort(
+        key=lambda x: (
+            status_priority.get(x.get("status", ""), 9),
+            -(x.get("score", 0) or 0),
+            -(x.get("short_pct", 0.0) or 0.0),
+        )
+    )
     candidates_df = pd.DataFrame(candidates)
 
     print(
@@ -680,6 +831,9 @@ def main() -> None:
                 "ticker",
                 "score",
                 "short_pct",
+                "prev_short_pct",
+                "prev_date",
+                "fi_change",
                 "delta_1w",
                 "delta_4w",
                 "late_stage",
