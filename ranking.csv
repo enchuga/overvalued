@@ -1,60 +1,65 @@
-issuer,short_pct,delta_1w,delta_4w,weeks_increasing,ticker,market_cap_msek,pe_ratio,pe_source,forward_pe,ev_ebitda,free_cashflow_msek,net_debt_to_ebitda,pct_from_52w_high,below_ma50,score,status,reasons,late_stage
-JM AB,11.3,10.18,10.18,1,JM.ST,9030.7,17.1,FWD,17.1,99.0,-2762.5,58.82,-6.4,False,7,🟡 Bevaka – invänta trendbrott,blank 11.30% · +10.18pp 1v · +10.18pp 4v · EV/EBITDA 99.0 · FCF -2762M · ND/EBITDA 58.8x,False
-Svenska Cellulosa Aktiebolaget SCA,8.15,-0.09,-0.09,0,SCA-B.ST,72692.4,33.8,TTM,15.6,27.9,536.6,4.79,-18.2,True,6,🟢 Stark kandidat,blank 8.15% · P/E 33.8 TTM · EV/EBITDA 27.9 · ND/EBITDA 4.8x · <MA50,False
-Castellum Aktiebolag,7.49,0.15,0.15,1,CAST.ST,57020.1,24.9,TTM,15.3,17.5,-9533.8,8.54,-1.6,False,6,🟡 Bevaka – invänta trendbrott,blank 7.49% · P/E 24.9 TTM · EV/EBITDA 17.5 · FCF -9534M · ND/EBITDA 8.5x,False
-Aktiebolaget SKF,7.9,7.11,7.11,1,SKF-B.ST,120986.8,21.0,TTM,14.8,11.4,18635.9,0.79,-5.6,True,5,🟢 Stark kandidat,blank 7.90% · +7.11pp 1v · +7.11pp 4v · <MA50,False
-NIBE Industrier AB,6.26,-0.01,-0.01,0,NIBE-B.ST,85057.8,29.1,TTM,25.0,16.6,3059.9,2.78,-8.7,True,5,🟢 Stark kandidat,blank 6.26% · P/E 29.1 TTM · EV/EBITDA 16.6 · <MA50,False
-Neobo Fastigheter AB (publ),2.01,0.0,0.0,0,NEOBO.ST,2576.4,41.1,TTM,,21.2,-14.8,15.31,-9.8,False,5,🟡 Bevaka – invänta trendbrott,blank 2.01% · P/E 41.1 TTM · EV/EBITDA 21.2 · FCF -15M · ND/EBITDA 15.3x,False
-Cibus Real Estate AB (publ),11.91,0.0,0.0,0,CIBUS.ST,11106.2,10.7,TTM,145.5,81.0,53.3,10.51,-13.7,False,4,🟡 Bevaka – invänta trendbrott,blank 11.91% · EV/EBITDA 81.0 · ND/EBITDA 10.5x,False
-Mips AB,9.43,-0.1,-0.1,0,MIPS.ST,12307.1,71.9,TTM,52.9,45.4,111.1,0.45,-2.5,False,4,🟡 Bevaka – invänta trendbrott,blank 9.43% · P/E 71.9 TTM · EV/EBITDA 45.4,False
-New Wave Group AB,8.18,0.2,0.2,1,NEWA-B.ST,12857.4,14.7,TTM,10.9,12.4,-325.9,2.8,-15.7,True,4,🟢 Stark kandidat,blank 8.18% · FCF -326M · <MA50,False
-Truecaller AB,7.82,0.0,0.0,0,TRUE-B.ST,9388.0,83.5,TTM,15.3,20.4,527.7,-2.86,0.0,False,4,🟡 Bevaka – invänta trendbrott,blank 7.82% · P/E 83.5 TTM · EV/EBITDA 20.4,False
-Beijer Ref AB (publ),7.59,0.0,0.0,0,BEIJ-B.ST,87863.6,35.2,TTM,31.4,23.6,3147.5,2.45,-0.1,False,4,🟡 Bevaka – invänta trendbrott,blank 7.59% · P/E 35.2 TTM · EV/EBITDA 23.6,False
-RaySearch Laboratories AB (publ),7.02,-0.09,-0.09,0,RAY-B.ST,5359.2,24.9,TTM,24.0,16.0,140.9,0.72,-31.2,True,4,🟠 Sen fas – nedsida delvis prisad,blank 7.02% · P/E 24.9 TTM · EV/EBITDA 16.0 · <MA50 · sen fas (-31%),True
-Instalco AB,4.22,0.0,0.0,0,INSTAL.ST,11986.5,23.7,TTM,18.5,15.8,404.6,5.12,0.0,False,4,🟡 Bevaka – invänta trendbrott,blank 4.22% · P/E 23.7 TTM · EV/EBITDA 15.8 · ND/EBITDA 5.1x,False
-Axfood AB,3.62,0.0,0.0,0,AXFO.ST,60123.7,24.5,TTM,22.3,14.4,3789.9,3.02,-14.9,True,4,🟢 Stark kandidat,blank 3.62% · P/E 24.5 TTM · ND/EBITDA 3.0x · <MA50,False
-Scandic Hotels Group AB,2.72,0.0,0.0,0,SHOT.ST,23405.9,28.6,TTM,19.2,17.4,3677.6,11.39,-3.3,False,4,🟡 Bevaka – invänta trendbrott,blank 2.72% · P/E 28.6 TTM · EV/EBITDA 17.4 · ND/EBITDA 11.4x,False
-Troax Group AB (publ),1.95,0.0,0.0,0,TROAX.ST,8797.3,267.3,TTM,213.0,174.5,-0.2,3.1,-7.1,True,4,🟢 Stark kandidat,blank 1.95% · FCF -0M · ND/EBITDA 3.1x · <MA50,False
-Paradox Interactive AB (publ),1.92,0.15,0.15,1,PDX.ST,13573.8,88.0,TTM,19.9,20.5,411.8,-1.08,-17.3,True,4,🟢 Stark kandidat,blank 1.92% · P/E 88.0 TTM · EV/EBITDA 20.5 · <MA50,False
-Epiroc Aktiebolag,1.9,-17.1,-17.1,0,EPI-A.ST,282100.4,30.3,TTM,27.9,19.1,3759.7,0.75,-15.6,True,4,🟢 Stark kandidat,blank 1.90% · P/E 30.3 TTM · EV/EBITDA 19.1 · <MA50,False
-Fabege AB,1.68,0.0,0.0,0,FABG.ST,22948.4,22.2,TTM,16.4,23.2,1686.5,14.22,-12.5,False,4,🟡 Bevaka – invänta trendbrott,blank 1.68% · P/E 22.2 TTM · EV/EBITDA 23.2 · ND/EBITDA 14.2x,False
-Elekta AB (publ),15.16,0.0,0.0,0,EKTA-B.ST,22392.1,12.1,FWD,12.1,13.3,1355.3,2.4,-7.5,True,3,🟡 Bevaka – invänta trendbrott,blank 15.16% · <MA50,False
-Hexatronic Group AB,6.96,0.0,0.0,0,HTRO.ST,9185.7,25.8,TTM,12.3,14.3,96.9,2.31,-14.6,False,3,🟡 Bevaka – invänta trendbrott,blank 6.96% · P/E 25.8 TTM,False
-Dynavox Group AB,6.94,0.0,0.0,0,DYVOX.ST,8432.2,30.8,TTM,37.9,18.9,181.9,1.58,-23.7,False,3,🟠 Sen fas – nedsida delvis prisad,blank 6.94% · P/E 30.8 TTM · EV/EBITDA 18.9 · sen fas (-24%),True
-Kinnevik AB,6.03,0.0,0.0,0,KINV-B.ST,21118.6,14.3,FWD,14.3,,-5626.2,,-10.4,False,3,🟡 Bevaka – invänta trendbrott,blank 6.03% · FCF -5626M,False
-NOTE AB (publ),4.58,-0.09,-0.09,0,NOTE.ST,4505.0,17.9,TTM,14.2,11.6,-97.1,3.13,-22.5,True,3,🟠 Sen fas – nedsida delvis prisad,blank 4.58% · FCF -97M · ND/EBITDA 3.1x · <MA50 · sen fas (-22%),True
-Vitec Software Group AB (publ),4.3,-38.7,-38.7,0,VIT-B.ST,11430.5,24.3,TTM,22.4,12.4,448.7,2.71,-8.0,True,3,🟡 Bevaka – invänta trendbrott,blank 4.30% · P/E 24.3 TTM · <MA50,False
-MilDef Group AB,4.28,0.0,0.0,0,MILDEF.ST,13266.6,40.1,TTM,96.8,24.5,70.2,1.08,-3.0,False,3,🟡 Bevaka – invänta trendbrott,blank 4.28% · P/E 40.1 TTM · EV/EBITDA 24.5,False
-Lifco AB (publ),3.72,0.0,0.0,0,LIFCO-B.ST,136446.6,34.7,TTM,37.6,19.8,4243.6,1.31,-14.0,False,3,🟡 Bevaka – invänta trendbrott,blank 3.72% · P/E 34.7 TTM · EV/EBITDA 19.8,False
-Wallenstam AB,3.71,0.0,0.0,0,WALL-B.ST,26489.4,9.2,TTM,22.0,28.5,1103.1,16.15,-6.7,False,3,🟡 Bevaka – invänta trendbrott,blank 3.71% · EV/EBITDA 28.5 · ND/EBITDA 16.1x,False
-Fastighets AB Balder,3.67,0.0,0.0,0,BALD-B.ST,66643.2,12.4,TTM,11.0,24.5,3266.4,16.12,-19.0,False,3,🟡 Bevaka – invänta trendbrott,blank 3.67% · EV/EBITDA 24.5 · ND/EBITDA 16.1x,False
-Haypp Group AB (publ),3.39,0.0,0.0,0,HAYPP.ST,5067.3,34.0,FWD,34.0,98.7,66.2,1.88,-6.3,False,3,🟡 Bevaka – invänta trendbrott,blank 3.39% · P/E 34.0 FWD · EV/EBITDA 98.7,False
-Camurus AB,3.31,0.0,0.0,0,CAMX.ST,49305.0,65.5,TTM,53.8,48.9,609.5,-4.64,-2.5,False,3,🟡 Bevaka – invänta trendbrott,blank 3.31% · P/E 65.5 TTM · EV/EBITDA 48.9,False
-BONESUPPORT HOLDING AB,3.22,-27.78,-27.78,0,BONEX.ST,21077.1,79.6,TTM,74.3,58.9,181.4,-1.39,-10.8,False,3,🟡 Bevaka – invänta trendbrott,blank 3.22% · P/E 79.6 TTM · EV/EBITDA 58.9,False
-Catena AB,3.2,-28.8,-28.8,0,CATE.ST,29360.4,12.4,TTM,17.3,21.7,1604.7,9.87,-9.3,False,3,🟡 Bevaka – invänta trendbrott,blank 3.20% · EV/EBITDA 21.7 · ND/EBITDA 9.9x,False
-EQT AB,3.07,0.0,0.0,0,EQT.ST,368917.6,30.4,TTM,20.3,199.3,1399.4,-2.26,-19.7,True,3,🟡 Bevaka – invänta trendbrott,blank 3.07% · P/E 30.4 TTM · <MA50,False
-Sinch AB (publ),3.03,0.0,0.0,0,SINCH.ST,30224.4,48.7,TTM,57.1,13.2,2000.9,2.46,-17.0,True,3,🟡 Bevaka – invänta trendbrott,blank 3.03% · P/E 48.7 TTM · <MA50,False
-SSAB AB,2.95,-0.01,-0.01,0,SSAB-B.ST,88193.9,15.5,TTM,14.7,7.2,-5072.5,-0.81,-19.2,True,3,🟡 Bevaka – invänta trendbrott,blank 2.95% · FCF -5072M · <MA50,False
-Apotea AB (publ),2.81,0.0,0.0,0,APOTEA.ST,11551.9,44.6,TTM,30.1,24.1,81.9,0.32,-0.5,False,3,🟡 Bevaka – invänta trendbrott,blank 2.81% · P/E 44.6 TTM · EV/EBITDA 24.1,False
-Wihlborgs Fastigheter AB,2.69,0.1,0.1,1,WIHL.ST,25593.3,10.6,TTM,13.4,18.6,1497.4,10.78,-9.6,False,3,🟡 Bevaka – invänta trendbrott,blank 2.69% · EV/EBITDA 18.6 · ND/EBITDA 10.8x,False
-Plejd AB,2.43,0.0,0.0,0,PLEJD.ST,10594.8,41.9,TTM,76.6,27.7,10.9,-0.26,-34.0,True,3,🟠 Sen fas – nedsida delvis prisad,blank 2.43% · P/E 41.9 TTM · EV/EBITDA 27.7 · <MA50 · sen fas (-34%),True
-Addtech AB,2.42,0.0,0.0,0,ADDT-B.ST,91450.5,39.6,TTM,43.2,25.1,2311.5,1.6,-4.6,False,3,🟡 Bevaka – invänta trendbrott,blank 2.42% · P/E 39.6 TTM · EV/EBITDA 25.1,False
-AB Sagax,2.27,0.0,0.0,0,SAGA-B.ST,98546.0,10.4,TTM,15.2,33.0,1824.2,10.33,-1.1,False,3,🟡 Bevaka – invänta trendbrott,blank 2.27% · EV/EBITDA 33.0 · ND/EBITDA 10.3x,False
-Hufvudstaden AB,2.15,0.0,0.0,0,HUFV-A.ST,23647.2,19.4,TTM,22.7,21.3,1016.8,7.22,-4.9,False,3,🟡 Bevaka – invänta trendbrott,blank 2.15% · EV/EBITDA 21.3 · ND/EBITDA 7.2x,False
-Yubico AB,2.05,0.0,0.0,0,YUBICO.ST,23021.2,99.8,TTM,46.0,70.1,310.0,-4.04,0.0,False,3,🟡 Bevaka – invänta trendbrott,blank 2.05% · P/E 99.8 TTM · EV/EBITDA 70.1,False
-Storskogen Group AB (publ),1.95,0.0,0.0,0,STOR-B.ST,18700.3,16.6,TTM,10.1,8.5,980.1,3.03,-6.3,True,3,🟡 Bevaka – invänta trendbrott,blank 1.95% · ND/EBITDA 3.0x · <MA50,False
-Billerud Aktiebolag (publ),1.87,0.0,0.0,0,BILL.ST,19486.0,83.4,TTM,9.8,9.8,379.5,2.29,-15.6,True,3,🟡 Bevaka – invänta trendbrott,blank 1.87% · P/E 83.4 TTM · <MA50,False
-Logistea AB,1.74,0.0,0.0,0,LOGI-B.ST,8704.0,9.8,TTM,15.8,18.5,431.2,10.09,-0.6,False,3,🟡 Bevaka – invänta trendbrott,blank 1.74% · EV/EBITDA 18.5 · ND/EBITDA 10.1x,False
-Indutrade Aktiebolag,1.7,-15.3,-15.3,0,INDT.ST,96764.2,34.9,TTM,29.6,19.3,3139.6,1.69,-3.4,False,3,🟡 Bevaka – invänta trendbrott,blank 1.70% · P/E 34.9 TTM · EV/EBITDA 19.3,False
-SAAB Aktiebolag,1.57,0.0,0.0,0,SAAB-B.ST,379059.0,50.6,TTM,70.7,32.5,14516.1,-0.33,-3.8,False,3,🟡 Bevaka – invänta trendbrott,blank 1.57% · P/E 50.6 TTM · EV/EBITDA 32.5,False
-Lagercrantz Group Aktiebolag,1.5,-0.11,-0.11,0,LAGR-B.ST,49321.0,38.0,TTM,44.1,24.3,1207.3,2.34,-8.9,False,3,🟡 Bevaka – invänta trendbrott,blank 1.50% · P/E 38.0 TTM · EV/EBITDA 24.3,False
-INTERNATIONAL PETROLEUM CORPORATION,1.28,0.0,0.0,0,IPCO.ST,27062.4,37.8,TTM,209.2,105.4,-57.2,1.79,-14.5,True,3,🟡 Bevaka – invänta trendbrott,P/E 37.8 TTM · FCF -57M · <MA50,False
-Atrium Ljungberg AB,1.19,0.0,0.0,0,ATRLJ-B.ST,17118.9,28.3,TTM,2.6,24.1,135.8,15.38,-21.1,False,3,🟡 Bevaka – invänta trendbrott,P/E 28.3 TTM · EV/EBITDA 24.1 · ND/EBITDA 15.4x,False
-Lime Technologies AB (publ),1.09,0.0,0.0,0,LIME.ST,3275.6,26.6,TTM,27.0,18.5,153.9,0.58,-19.6,True,3,🟡 Bevaka – invänta trendbrott,P/E 26.6 TTM · EV/EBITDA 18.5 · <MA50,False
-Alfa Laval AB,0.8,-7.2,-7.2,0,ALFA.ST,219972.3,27.0,TTM,24.3,16.6,5839.0,0.98,-9.8,True,3,🟡 Bevaka – invänta trendbrott,P/E 27.0 TTM · EV/EBITDA 16.6 · <MA50,False
-Bufab AB (publ),0.72,0.0,0.0,0,BUFAB.ST,24595.3,31.7,TTM,7.3,21.7,737.9,2.64,-10.6,True,3,🟡 Bevaka – invänta trendbrott,P/E 31.7 TTM · EV/EBITDA 21.7 · <MA50,False
-Atlas Copco Aktiebolag,0.7,-6.3,-6.3,0,ATCO-A.ST,924844.5,34.3,TTM,29.6,21.2,25982.1,0.3,-10.5,True,3,🟡 Bevaka – invänta trendbrott,P/E 34.3 TTM · EV/EBITDA 21.2 · <MA50,False
-BioGaia AB,0.49,-48.51,-48.51,0,BIOG-B.ST,12210.3,31.2,TTM,27.9,24.2,168.4,-1.07,-10.5,True,3,🟡 Bevaka – invänta trendbrott,P/E 31.2 TTM · EV/EBITDA 24.2 · <MA50,False
-Pandox Aktiebolag,0.49,-48.51,-48.51,0,PNDX-B.ST,36507.5,10.1,TTM,17.1,17.5,-62.6,10.51,-5.4,False,3,🟡 Bevaka – invänta trendbrott,EV/EBITDA 17.5 · FCF -63M · ND/EBITDA 10.5x,False
-AddLife AB,0.19,-18.81,-18.81,0,ALIF-B.ST,22971.4,35.8,TTM,59.3,18.0,930.9,3.02,-1.1,False,3,🟡 Bevaka – invänta trendbrott,P/E 35.8 TTM · EV/EBITDA 18.0 · ND/EBITDA 3.0x,False
-Fastpartner AB,0.1,-0.9,-0.9,0,FPAR-A.ST,7566.7,24.8,TTM,12.5,17.0,507.9,11.97,-13.9,False,3,🟡 Bevaka – invänta trendbrott,P/E 24.8 TTM · EV/EBITDA 17.0 · ND/EBITDA 12.0x,False
+issuer,short_pct,prev_short_pct,prev_date,fi_change,delta_1w,delta_4w,weeks_increasing,ticker,market_cap_msek,pe_ratio,pe_source,forward_pe,ev_ebitda,free_cashflow_msek,net_debt_to_ebitda,pct_from_52w_high,below_ma50,score,status,reasons,late_stage
+Svenska Cellulosa Aktiebolaget SCA,8.58,8.15,2026-12-18,UPP,0.43,0.34,1,SCA-B.ST,72376.4,33.6,TTM,15.6,27.9,536.6,4.79,-18.6,True,7,🟢 Stark kandidat,blank 8.58% · +0.43pp 1v · P/E 33.6 TTM · EV/EBITDA 27.9 · ND/EBITDA 4.8x · <MA50,False
+NIBE Industrier AB,6.27,6.26,2026-12-18,UPP,0.01,0.0,1,NIBE-B.ST,84775.6,29.0,TTM,24.9,16.8,3059.9,2.78,-9.0,True,5,🟢 Stark kandidat,blank 6.27% · P/E 29.0 TTM · EV/EBITDA 16.8 · <MA50,False
+New Wave Group AB,8.15,8.18,2026-12-18,NER,-0.03,0.17,0,NEWA-B.ST,13029.9,14.9,TTM,11.0,12.6,-325.9,2.8,-14.5,True,4,🟢 Stark kandidat,blank 8.15% · FCF -326M · <MA50,False
+Axfood AB,3.62,3.62,2026-12-18,KVAR,0.0,0.0,0,AXFO.ST,60058.9,24.7,TTM,22.3,14.4,3789.9,3.02,-15.0,True,4,🟢 Stark kandidat,blank 3.62% · P/E 24.7 TTM · ND/EBITDA 3.0x · <MA50,False
+Haypp Group AB (publ),3.4,3.39,2026-12-18,UPP,0.01,0.01,1,HAYPP.ST,4780.9,32.1,FWD,32.1,99.2,66.2,1.88,-11.6,True,4,🟢 Stark kandidat,blank 3.40% · P/E 32.1 FWD · EV/EBITDA 99.2 · <MA50,False
+Billerud Aktiebolag (publ),2.2,1.87,2026-12-18,UPP,0.33,0.33,1,BILL.ST,19834.2,84.8,TTM,10.0,9.8,379.5,2.29,-14.1,True,4,🟢 Stark kandidat,blank 2.20% · +0.33pp 1v · P/E 84.8 TTM · <MA50,False
+Epiroc Aktiebolag,2.1,1.9,2026-12-18,UPP,0.2,-16.9,1,EPI-A.ST,283431.1,30.5,TTM,28.0,19.1,3759.7,0.75,-15.2,True,4,🟢 Stark kandidat,blank 2.10% · P/E 30.5 TTM · EV/EBITDA 19.1 · <MA50,False
+Paradox Interactive AB (publ),1.92,1.92,2026-12-18,KVAR,0.0,0.15,0,PDX.ST,13813.6,87.2,TTM,20.3,20.5,411.8,-1.08,-15.8,True,4,🟢 Stark kandidat,blank 1.92% · P/E 87.2 TTM · EV/EBITDA 20.5 · <MA50,False
+JM AB,11.7,11.3,2026-12-18,UPP,0.4,10.58,2,JM.ST,9133.9,17.3,FWD,17.3,98.8,-2762.5,58.82,-5.3,False,8,🟡 Bevaka – invänta trendbrott,blank 11.70% · +0.40pp 1v · +10.58pp 4v · upp 2x · EV/EBITDA 98.8 · FCF -2762M · ND/EBITDA 58.8x,False
+Castellum Aktiebolag,7.36,7.49,2026-12-18,NER,-0.13,0.02,0,CAST.ST,56420.4,25.2,TTM,15.3,17.5,-9533.8,8.54,-1.5,False,6,🟡 Bevaka – invänta trendbrott,blank 7.36% · P/E 25.2 TTM · EV/EBITDA 17.5 · FCF -9534M · ND/EBITDA 8.5x,False
+Cibus Real Estate AB (publ),12.18,11.91,2026-12-18,UPP,0.27,0.27,1,CIBUS.ST,11114.4,10.8,TTM,145.6,81.6,53.3,10.51,-13.6,False,5,🟡 Bevaka – invänta trendbrott,blank 12.18% · +0.27pp 1v · EV/EBITDA 81.6 · ND/EBITDA 10.5x,False
+Neobo Fastigheter AB (publ),1.91,2.01,2026-12-18,NER,-0.1,-0.1,0,NEOBO.ST,2546.4,40.6,TTM,,21.2,-14.8,15.31,-10.9,False,5,🟡 Bevaka – invänta trendbrott,blank 1.91% · P/E 40.6 TTM · EV/EBITDA 21.2 · FCF -15M · ND/EBITDA 15.3x,False
+Mips AB,9.15,9.43,2026-12-18,NER,-0.28,-0.38,0,MIPS.ST,12545.8,73.3,TTM,53.9,46.8,111.1,0.45,-0.6,False,4,🟡 Bevaka – invänta trendbrott,blank 9.15% · P/E 73.3 TTM · EV/EBITDA 46.8,False
+Truecaller AB,7.82,7.82,2026-12-18,KVAR,0.0,0.0,0,TRUE-B.ST,9509.5,84.6,TTM,15.5,21.0,527.7,-2.86,-0.0,False,4,🟡 Bevaka – invänta trendbrott,blank 7.82% · P/E 84.6 TTM · EV/EBITDA 21.0,False
+Beijer Ref AB (publ),7.65,7.59,2026-12-18,UPP,0.06,0.06,1,BEIJ-B.ST,89384.6,35.5,TTM,31.9,23.7,3147.5,2.45,0.0,False,4,🟡 Bevaka – invänta trendbrott,blank 7.65% · P/E 35.5 TTM · EV/EBITDA 23.7,False
+Instalco AB,4.22,4.22,2026-12-18,KVAR,0.0,0.0,0,INSTAL.ST,12319.7,22.7,TTM,19.0,16.7,404.6,5.12,-1.1,False,4,🟡 Bevaka – invänta trendbrott,blank 4.22% · P/E 22.7 TTM · EV/EBITDA 16.7 · ND/EBITDA 5.1x,False
+Wihlborgs Fastigheter AB,2.82,2.69,2026-12-18,UPP,0.13,0.23,2,WIHL.ST,25393.5,10.6,TTM,13.3,18.6,1497.4,10.78,-10.3,False,4,🟡 Bevaka – invänta trendbrott,blank 2.82% · upp 2x · EV/EBITDA 18.6 · ND/EBITDA 10.8x,False
+Scandic Hotels Group AB,2.62,2.72,2026-12-18,NER,-0.1,-0.1,0,SHOT.ST,23793.1,29.0,TTM,19.5,17.4,3677.6,11.39,-1.7,False,4,🟡 Bevaka – invänta trendbrott,blank 2.62% · P/E 29.0 TTM · EV/EBITDA 17.4 · ND/EBITDA 11.4x,False
+Fabege AB,1.58,1.68,2026-12-18,NER,-0.1,-0.1,0,FABG.ST,22775.4,22.1,TTM,16.2,23.2,1686.5,14.22,-13.1,False,4,🟡 Bevaka – invänta trendbrott,blank 1.58% · P/E 22.1 TTM · EV/EBITDA 23.2 · ND/EBITDA 14.2x,False
+Elekta AB (publ),14.96,15.16,2026-12-18,NER,-0.2,-0.2,0,EKTA-B.ST,22640.4,12.2,FWD,12.2,13.4,1355.3,2.4,-6.5,True,3,🟡 Bevaka – invänta trendbrott,blank 14.96% · <MA50,False
+Aktiebolaget SKF,7.81,7.9,2026-12-18,NER,-0.09,7.02,0,SKF-B.ST,123901.0,20.7,TTM,15.2,11.6,18635.9,0.79,-3.3,False,3,🟡 Bevaka – invänta trendbrott,blank 7.81% · +7.02pp 4v,False
+Hexatronic Group AB,6.99,6.96,2026-12-18,UPP,0.03,0.03,1,HTRO.ST,9056.6,25.2,TTM,12.2,14.4,96.9,2.31,-15.6,False,3,🟡 Bevaka – invänta trendbrott,blank 6.99% · P/E 25.2 TTM,False
+Kinnevik AB,6.03,6.03,2026-12-18,KVAR,0.0,0.0,0,KINV-B.ST,21662.8,14.7,FWD,14.7,,-5626.2,,-8.1,False,3,🟡 Bevaka – invänta trendbrott,blank 6.03% · FCF -5626M,False
+Vitec Software Group AB (publ),4.28,4.3,2026-12-18,NER,-0.02,-38.72,0,VIT-B.ST,11581.0,24.1,TTM,22.7,12.5,448.7,2.71,-6.8,True,3,🟡 Bevaka – invänta trendbrott,blank 4.28% · P/E 24.1 TTM · <MA50,False
+MilDef Group AB,4.17,4.28,2026-12-18,NER,-0.11,-0.11,0,MILDEF.ST,13855.3,41.8,TTM,101.1,25.0,70.2,1.08,0.0,False,3,🟡 Bevaka – invänta trendbrott,blank 4.17% · P/E 41.8 TTM · EV/EBITDA 25.0,False
+Fastighets AB Balder,3.87,3.67,2026-12-18,UPP,0.2,0.2,1,BALD-B.ST,65833.3,12.3,TTM,10.9,24.5,3266.4,16.12,-20.0,False,3,🟡 Bevaka – invänta trendbrott,blank 3.87% · EV/EBITDA 24.5 · ND/EBITDA 16.1x,False
+Lifco AB (publ),3.72,3.72,2026-12-18,KVAR,0.0,0.0,0,LIFCO-B.ST,140716.2,35.8,TTM,38.8,20.2,4243.6,1.31,-11.3,False,3,🟡 Bevaka – invänta trendbrott,blank 3.72% · P/E 35.8 TTM · EV/EBITDA 20.2,False
+Wallenstam AB,3.72,3.71,2026-12-18,UPP,0.01,0.01,1,WALL-B.ST,26325.3,9.2,TTM,21.8,28.5,1103.1,16.15,-7.3,False,3,🟡 Bevaka – invänta trendbrott,blank 3.72% · EV/EBITDA 28.5 · ND/EBITDA 16.1x,False
+Catena AB,3.3,3.2,2026-12-18,UPP,0.1,-28.7,1,CATE.ST,29161.2,12.2,TTM,17.2,21.8,1604.7,9.87,-10.0,False,3,🟡 Bevaka – invänta trendbrott,blank 3.30% · EV/EBITDA 21.8 · ND/EBITDA 9.9x,False
+EQT AB,3.07,3.07,2026-12-18,KVAR,0.0,0.0,0,EQT.ST,371783.2,30.7,TTM,20.5,201.1,1399.4,-2.26,-19.0,True,3,🟡 Bevaka – invänta trendbrott,blank 3.07% · P/E 30.7 TTM · <MA50,False
+Sinch AB (publ),3.03,3.03,2026-12-18,KVAR,0.0,0.0,0,SINCH.ST,30478.4,49.1,TTM,57.6,13.4,2000.9,2.46,-16.3,True,3,🟡 Bevaka – invänta trendbrott,blank 3.03% · P/E 49.1 TTM · <MA50,False
+RVRC Group AB,3.01,2.99,2026-12-18,UPP,0.02,0.02,1,RVRC.ST,6225.7,22.2,TTM,18.6,17.6,181.6,0.75,-15.7,False,3,🟡 Bevaka – invänta trendbrott,blank 3.01% · P/E 22.2 TTM · EV/EBITDA 17.6,False
+Camurus AB,2.97,3.31,2026-12-18,NER,-0.34,-0.34,0,CAMX.ST,48769.4,64.8,TTM,53.2,49.1,609.5,-4.64,-3.5,False,3,🟡 Bevaka – invänta trendbrott,blank 2.97% · P/E 64.8 TTM · EV/EBITDA 49.1,False
+SSAB AB,2.95,2.95,2026-12-18,KVAR,0.0,-0.01,0,SSAB-B.ST,,16.9,TTM,8.8,7.3,-5072.5,-0.81,-14.7,True,3,🟡 Bevaka – invänta trendbrott,blank 2.95% · FCF -5072M · <MA50,False
+Apotea AB (publ),2.81,2.81,2026-12-18,KVAR,0.0,0.0,0,APOTEA.ST,11427.0,44.5,TTM,29.8,23.9,81.9,0.32,-1.6,False,3,🟡 Bevaka – invänta trendbrott,blank 2.81% · P/E 44.5 TTM · EV/EBITDA 23.9,False
+Stillfront Group AB (publ),2.53,2.53,2026-12-18,KVAR,0.0,0.1,0,SF.ST,3289.7,3.1,FWD,3.1,6.2,1208.9,3.1,-16.9,True,3,🟡 Bevaka – invänta trendbrott,blank 2.53% · ND/EBITDA 3.1x · <MA50,False
+Addtech AB,2.42,2.42,2026-12-18,KVAR,0.0,0.0,0,ADDT-B.ST,91882.6,39.8,TTM,43.4,25.3,2311.5,1.6,-4.1,False,3,🟡 Bevaka – invänta trendbrott,blank 2.42% · P/E 39.8 TTM · EV/EBITDA 25.3,False
+AB Sagax,2.27,2.27,2026-12-18,KVAR,0.0,0.0,0,SAGA-B.ST,98001.8,10.4,TTM,15.1,33.0,1824.2,10.33,-1.6,False,3,🟡 Bevaka – invänta trendbrott,blank 2.27% · EV/EBITDA 33.0 · ND/EBITDA 10.3x,False
+Yubico AB,2.25,2.05,2026-12-18,UPP,0.2,0.2,1,YUBICO.ST,23553.0,96.0,TTM,47.1,74.9,310.0,-4.04,0.0,False,3,🟡 Bevaka – invänta trendbrott,blank 2.25% · P/E 96.0 TTM · EV/EBITDA 74.9,False
+Hufvudstaden AB,2.0,2.15,2026-12-18,NER,-0.15,-0.15,0,HUFV-A.ST,23530.6,19.3,TTM,22.6,21.3,1016.8,7.22,-5.4,False,3,🟡 Bevaka – invänta trendbrott,blank 2.00% · EV/EBITDA 21.3 · ND/EBITDA 7.2x,False
+Troax Group AB (publ),1.95,1.95,2026-12-18,KVAR,0.0,0.0,0,TROAX.ST,8917.0,275.9,TTM,215.9,176.9,-0.2,3.1,-5.8,False,3,🟡 Bevaka – invänta trendbrott,blank 1.95% · FCF -0M · ND/EBITDA 3.1x,False
+Logistea AB,1.93,1.74,2026-12-18,UPP,0.19,0.19,1,LOGI-B.ST,8622.3,9.7,TTM,15.6,18.5,431.2,10.09,-1.5,False,3,🟡 Bevaka – invänta trendbrott,blank 1.93% · EV/EBITDA 18.5 · ND/EBITDA 10.1x,False
+Swedish Orphan Biovitrum AB (publ),1.74,1.74,2026-12-18,KVAR,0.0,0.0,0,SOBI.ST,177482.3,26.8,TTM,32.8,15.1,4068.5,1.18,-4.8,False,3,🟡 Bevaka – invänta trendbrott,blank 1.74% · P/E 26.8 TTM · EV/EBITDA 15.1,False
+Indutrade Aktiebolag,1.7,1.7,2026-12-18,KVAR,0.0,-15.3,0,INDT.ST,98002.9,34.1,TTM,30.0,19.7,3139.6,1.69,-2.2,False,3,🟡 Bevaka – invänta trendbrott,blank 1.70% · P/E 34.1 TTM · EV/EBITDA 19.7,False
+SAAB Aktiebolag,1.67,1.57,2026-12-18,UPP,0.1,0.1,1,SAAB-B.ST,396200.8,52.8,TTM,73.9,32.8,14516.1,-0.33,0.0,False,3,🟡 Bevaka – invänta trendbrott,blank 1.67% · P/E 52.8 TTM · EV/EBITDA 32.8,False
+Lagercrantz Group Aktiebolag,1.5,1.5,2026-12-18,KVAR,0.0,-0.11,0,LAGR-B.ST,49485.9,36.6,TTM,44.2,24.7,1207.3,2.34,-8.6,False,3,🟡 Bevaka – invänta trendbrott,blank 1.50% · P/E 36.6 TTM · EV/EBITDA 24.7,False
+Clas Ohlson Aktiebolag,1.45,1.45,2026-12-18,KVAR,0.0,0.0,0,CLAS-B.ST,32942.1,24.4,TTM,40.5,17.7,1715.5,0.22,-7.4,True,3,🟡 Bevaka – invänta trendbrott,P/E 24.4 TTM · EV/EBITDA 17.7 · <MA50,False
+INTERNATIONAL PETROLEUM CORPORATION,1.28,1.28,2026-12-18,KVAR,0.0,0.0,0,IPCO.ST,28521.6,39.8,TTM,220.5,109.1,-57.2,1.79,-9.9,True,3,🟡 Bevaka – invänta trendbrott,P/E 39.8 TTM · FCF -57M · <MA50,False
+Lime Technologies AB (publ),1.09,1.09,2026-12-18,KVAR,0.0,0.0,0,LIME.ST,3284.6,26.8,TTM,27.1,18.9,153.9,0.58,-14.0,True,3,🟡 Bevaka – invänta trendbrott,P/E 26.8 TTM · EV/EBITDA 18.9 · <MA50,False
+Vitrolife AB,1.08,1.03,2026-12-18,UPP,0.05,0.21,2,VITR.ST,17321.0,27.1,FWD,27.1,17.9,505.4,0.85,-5.4,False,3,🟡 Bevaka – invänta trendbrott,upp 2x · P/E 27.1 FWD · EV/EBITDA 17.9,False
+Alfa Laval AB,0.9,0.8,2026-12-18,UPP,0.1,-7.1,1,ALFA.ST,221873.6,27.0,TTM,24.5,16.8,5839.0,0.98,-9.0,True,3,🟡 Bevaka – invänta trendbrott,P/E 27.0 TTM · EV/EBITDA 16.8 · <MA50,False
+Bufab AB (publ),0.72,0.72,2026-12-18,KVAR,0.0,0.0,0,BUFAB.ST,24443.9,31.8,TTM,7.3,21.6,737.9,2.64,-11.1,True,3,🟡 Bevaka – invänta trendbrott,P/E 31.8 TTM · EV/EBITDA 21.6 · <MA50,False
+BioGaia AB,0.49,0.49,2026-12-18,KVAR,0.0,-48.51,0,BIOG-B.ST,12179.9,31.1,TTM,27.8,24.4,168.4,-1.07,-10.7,True,3,🟡 Bevaka – invänta trendbrott,P/E 31.1 TTM · EV/EBITDA 24.4 · <MA50,False
+Pandox Aktiebolag,0.49,0.49,2026-12-18,KVAR,0.0,-48.51,0,PNDX-B.ST,36429.7,10.1,TTM,17.1,17.6,-62.6,10.51,-5.6,False,3,🟡 Bevaka – invänta trendbrott,EV/EBITDA 17.6 · FCF -63M · ND/EBITDA 10.5x,False
+BICO Group AB,0.48,0.58,2026-12-18,NER,-0.1,-0.1,0,BICO.ST,1383.3,-37.0,,-37.0,85.3,159.2,8.43,-21.3,True,3,🟡 Bevaka – invänta trendbrott,EV/EBITDA 85.3 · ND/EBITDA 8.4x · <MA50,False
+AddLife AB,0.32,0.19,2026-12-18,UPP,0.13,-18.68,1,ALIF-B.ST,23081.1,35.9,TTM,59.6,18.1,930.9,3.02,-0.6,False,3,🟡 Bevaka – invänta trendbrott,P/E 35.9 TTM · EV/EBITDA 18.1 · ND/EBITDA 3.0x,False
+NCAB Group AB (publ),0.3,0.3,2026-12-18,KVAR,0.0,-2.7,0,NCAB.ST,14434.2,42.4,TTM,33.6,26.3,249.6,1.42,-13.8,True,3,🟡 Bevaka – invänta trendbrott,P/E 42.4 TTM · EV/EBITDA 26.3 · <MA50,False
+Fastpartner AB,0.1,0.1,2026-12-18,KVAR,0.0,-0.9,0,FPAR-A.ST,7445.0,25.0,TTM,12.3,17.0,507.9,11.97,-15.3,False,3,🟡 Bevaka – invänta trendbrott,P/E 25.0 TTM · EV/EBITDA 17.0 · ND/EBITDA 12.0x,False
+INVISIO AB,6.73,6.82,2026-12-18,NER,-0.09,-0.09,0,IVSO.ST,,34.0,TTM,22.3,23.0,63.8,-0.74,-34.8,True,4,🟠 Sen fas – nedsida delvis prisad,blank 6.73% · P/E 34.0 TTM · EV/EBITDA 23.0 · <MA50 · sen fas (-35%),True
+RaySearch Laboratories AB (publ),6.48,7.02,2026-12-18,NER,-0.54,-0.63,0,RAY-B.ST,5369.2,25.9,TTM,24.0,16.5,140.9,0.72,-31.1,True,4,🟠 Sen fas – nedsida delvis prisad,blank 6.48% · P/E 25.9 TTM · EV/EBITDA 16.5 · <MA50 · sen fas (-31%),True
+BONESUPPORT HOLDING AB,3.83,3.22,2026-12-18,UPP,0.61,-27.17,1,BONEX.ST,18414.8,69.5,TTM,64.9,57.5,181.4,-1.39,-22.1,True,4,🟠 Sen fas – nedsida delvis prisad,blank 3.83% · +0.61pp 1v · P/E 69.5 TTM · EV/EBITDA 57.5 · <MA50 · sen fas (-22%),True
+Dynavox Group AB,6.94,6.94,2026-12-18,KVAR,0.0,0.0,0,DYVOX.ST,8612.5,31.5,TTM,38.7,17.8,181.9,1.58,-22.1,False,3,🟠 Sen fas – nedsida delvis prisad,blank 6.94% · P/E 31.5 TTM · EV/EBITDA 17.8 · sen fas (-22%),True
+Vicore Pharma Holding AB,6.52,6.19,2026-12-18,UPP,0.33,0.33,1,VICO.ST,3036.1,-5.6,,-5.6,,-303.8,,-31.3,False,3,🟠 Sen fas – nedsida delvis prisad,blank 6.52% · +0.33pp 1v · FCF -304M · sen fas (-31%),True
+NOTE AB (publ),4.48,4.58,2026-12-18,NER,-0.1,-0.19,0,NOTE.ST,4399.3,17.5,TTM,13.8,11.6,-97.1,3.13,-24.3,True,3,🟠 Sen fas – nedsida delvis prisad,blank 4.48% · FCF -97M · ND/EBITDA 3.1x · <MA50 · sen fas (-24%),True
